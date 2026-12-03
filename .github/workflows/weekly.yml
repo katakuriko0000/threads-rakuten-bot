@@ -3,7 +3,7 @@ name: weekly
 
 on:
   schedule:
-    - cron: "0 0 * * 1"   # 日本時間 月曜 9:00
+    - cron: "13 0 * * 1"  # 日本時間 月曜 9:13
   workflow_dispatch:
 
 permissions:
