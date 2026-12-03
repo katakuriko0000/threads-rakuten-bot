@@ -26,13 +26,24 @@ concurrency:
 jobs:
   post:
     runs-on: ubuntu-latest
+    timeout-minutes: 20   # 止まったままにならないよう、20分で打ち切る
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - name: 日本語フォントを入れる
-        run: sudo apt-get update -q && sudo apt-get install -y -q fonts-noto-cjk
+        timeout-minutes: 10
+        # ミラーが遅いときに止まり続けないよう、タイムアウト付きで最大3回試す
+        run: |
+          sudo apt-get update -q -o Acquire::http::Timeout=30
+          for i in 1 2 3; do
+            sudo apt-get install -y -q --no-install-recommends \
+              -o Acquire::http::Timeout=30 -o Acquire::Retries=3 fonts-noto-cjk && exit 0
+            echo "フォントの取得に失敗（${i}回目）。10秒後にやり直します"
+            sleep 10
+          done
+          exit 1
       - run: pip install -r requirements.txt
 
       - name: 枠を決める
