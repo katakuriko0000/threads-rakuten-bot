@@ -144,6 +144,22 @@ def test_check_travel_text(text, ok):
     assert (writer.check_travel_text(text) == []) is ok
 
 
+def test_travel_cards_render_and_keep_conditions(tmp_path):
+    """全ネタの画像カードが作れて、料金を出すカードには人数と日程の条件がある"""
+    from bot import cards
+    for i, d in enumerate(sources.load_travel_deals(JST, datetime(2026, 12, 3, 19, tzinfo=JST))):
+        c = d["card"]
+        out = cards.render_travel_card(c, "※テスト", tmp_path / f"{i}.png")
+        assert Image.open(out).size == (1080, 1350)
+        if "円" in c.get("price", ""):
+            assert writer.check_travel_text(c["price"] + c.get("price_label", "") + c["price_note"]) == []
+
+
+def test_ai_prompt_hides_internal_fields():
+    prompt = writer.build_user_prompt("travel", {"title": "x", "_card": {"secret": 1}}, [], [])
+    assert "_card" not in prompt and "secret" not in prompt
+
+
 def test_prepare_travel_draft(sandbox):
     d = pipeline.prepare("travel", load_config(), offline=True, at=datetime(2026, 12, 3, 19, tzinfo=JST))
     assert d["kind"] == "travel" and d["auto"] is False

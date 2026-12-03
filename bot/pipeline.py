@@ -142,6 +142,7 @@ def build_travel(config: dict, at: datetime, rng=random) -> tuple[dict, list[dic
         "必ず書く条件": deal.get("conditions", []),
         "確認日": (lambda c: f"{c.month}/{c.day}" if hasattr(c, "month") else str(c))(deal.get("checked_at", "")),
         "今日": fmt_dt(at),
+        "_card": deal.get("card"),  # 画像カード用（AI には渡さない）
     }
     rows = [{"head": r.get("head", ""), "body": r.get("body", ""), "note": r.get("note", "")} for r in deal.get("rows", [])]
     replies = [f"▼{deal.get('link_label', '詳しくはここ')}\n{deal['link']}\n\n"
@@ -183,7 +184,10 @@ def prepare(slot: str, config: dict, offline: bool = False, at: datetime | None 
         else:
             footer = f"※価格は{facts.get('価格の確認日', '確認日')}時点。最新は商品ページで"
         image_path = PUBLIC_DIR / "cards" / f"{draft_id}.png"
-        cards.render_card(result.get("card_title") or "楽天のお得まとめ", rows, footer, image_path)
+        if facts.get("_card"):
+            cards.render_travel_card(facts["_card"], footer + "。宿の写真は規約により掲載していません", image_path)
+        else:
+            cards.render_card(result.get("card_title") or "楽天のお得まとめ", rows, footer, image_path)
         image_rel = image_path.relative_to(PUBLIC_DIR).as_posix()
 
     draft = {

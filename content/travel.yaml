@@ -3,16 +3,22 @@
 #
 # 楽天トラベルのアフィリエイト規約で守ること（https://travel.rakuten.co.jp/affiliate/guide/）
 #   - 宿の写真は使わない（画像カードは文字だけ）
-#   - 料金を書くときは、人数・食事などの条件を省かない（rows の note に必ず書く）
+#   - 料金を書くときは、人数・食事などの条件を省かない（price_note / rows の note に必ず書く）
 #   - 報酬の対象は「予約日から翌々月末までにチェックアウト」した予約だけ。近い時期の旅行向けのネタを優先する
 #
 # 項目:
-#   title        ネタの名前（画像カードの見出しの元になる）
-#   rows         画像カードに並べる行。head（赤い小見出し）/ body（本文）/ note（条件・補足）
+#   title        ネタの名前
+#   rows         AI に渡す事実。head / body / note（条件・補足）
+#   card         画像カードの中身（下の「card の項目」）。無ければ rows から簡易カードを作る
 #   conditions   投稿文に必ず入れる注意点
 #   link / link_label  リプ欄に付けるアフィリエイトリンクと、その前に書く一言
 #   valid_until  この日時を過ぎたら使わない（予約期限など）
 #   checked_at   楽天トラベルの公式ページで内容を確認した日
+#
+# card の項目:
+#   label（上の黄色い帯）/ name（大きな見出し）/ badge（例 50%OFF・最大35%OFF）/ badge_note /
+#   price_label / price（白いパネルの大きな文字）/ price_note（条件。料金なら人数・食事・日程を必ず書く）/
+#   facts（下の2つの枠。label / value / sub。value を ★ で始めると星マーク）/ cta（赤いボタンの文字）
 deals:
   - title: 楽天トラベル スーパーSALE
     rows:
@@ -27,6 +33,22 @@ deals:
       - head: 先着クーポン
         body: 国内宿泊4〜10%OFFなど
         note: オンラインカード決済限定・先着順
+    card:
+      label: 楽天トラベル
+      name: スーパーSALE 開催中
+      badge: 最大35%OFF
+      badge_note: 国内ホテル｜初めてのアプリ予約クーポン（最大30%）＋SALEプラン（5%）
+      price_label: 予約できるのは
+      price: 12/28(月)9:59まで
+      price_note: 12/1から開催中・エントリーが必要・泊まれるのは2027年5/31まで
+      facts:
+        - label: 先着クーポン
+          value: 4〜10%OFF
+          sub: 国内宿泊・オンラインカード決済限定
+        - label: 注意
+          value: エントリー必須
+          sub: クーポンごとに条件・対象施設が違う
+      cta: エントリーとクーポンはリプ欄から
     conditions:
       - クーポンは利用条件・対象施設・併用できるかがクーポンごとに違う
     link: https://a.r10.to/hF6FOS
@@ -44,6 +66,22 @@ deals:
       - head: 予約期限
         body: 12/28(月)9:59まで
         note: 室数・日にち限定のプランもある
+    card:
+      label: 楽天トラベル スーパーSALE
+      name: 全日程半額以下のプラン
+      badge: 半額以下
+      badge_note: 全国304件（12/3時点）
+      price_label: 予約できるのは
+      price: 12/28(月)9:59まで
+      price_note: 料金は日程・人数・食事で変わる・売り切れ次第終了
+      facts:
+        - label: たとえば
+          value: 大阪・沖縄・那須
+          sub: などのホテル
+        - label: 割引
+          value: 50〜71%OFF
+          sub: プランによって違う
+      cta: 半額以下プランの一覧はリプ欄から
     conditions:
       - 料金は日程・人数・食事で変わる
       - 売り切れたら終わり
@@ -64,6 +102,22 @@ deals:
         body: 4.55（14,370件）
       - head: 予約期限
         body: 12/28まで
+    card:
+      label: 楽天トラベル スーパーSALE
+      name: ホテル近鉄ユニバーサル・シティ
+      badge: 71%OFF
+      badge_note: スーパーSALEプラン・食事なし
+      price_label: 1人あたり（税込）
+      price: 6,900円〜
+      price_note: 〜12,100円／2名1室（ツイン）利用時・食事なし・料金は日程で変わります
+      facts:
+        - label: 場所
+          value: USJまで徒歩約1分
+          sub: USJのオフィシャルホテル
+        - label: お客さまの声
+          value: ★4.55
+          sub: 14,370件
+      cta: 口コミと料金はリプ欄のリンクから
     conditions:
       - 料金は2名1室利用時の1人あたり・食事なし
       - 日程によって料金が変わる
@@ -82,6 +136,22 @@ deals:
         note: 3名1室利用時・ツイン・日にちと室数限定
       - head: お客さまの声
         body: 4.72（7,663件）
+    card:
+      label: 楽天トラベル スーパーSALE
+      name: リーベルホテル大阪
+      badge: 50%OFF
+      badge_note: 素泊まり・天然温泉スパ付きプラン
+      price_label: 1人あたり（税込）
+      price: 5,400円〜
+      price_note: 〜18,250円／3名1室（ツイン）利用時・日にちと室数限定・料金は日程で変わります
+      facts:
+        - label: 場所
+          value: JR桜島駅の目の前
+          sub: JRユニバーサルシティ駅から1駅
+        - label: お客さまの声
+          value: ★4.72
+          sub: 7,663件
+      cta: 空いてる日と料金はリプ欄のリンクから
     conditions:
       - 料金は3名1室利用時の1人あたり・素泊まり
       - 日にち・室数限定なので、日程によっては予約できない
@@ -102,6 +172,22 @@ deals:
       - head: 今年分の寄付
         body: 12/31まで
         note: クーポンは寄付の翌日ごろ付与・使えるのはその翌日から
+    card:
+      label: 楽天ふるさと納税 × 楽天トラベル
+      name: ふるさと納税で旅行クーポン
+      badge: 最大30%分
+      badge_note: 寄付金額の最大30%分の楽天トラベルクーポンがもらえる
+      price_label: 今年分の寄付は
+      price: 12/31まで
+      price_note: クーポンは寄付の翌日ごろ付与・使えるのはその翌日から・自治体と寄付額で使える宿が違う
+      facts:
+        - label: 使える期間
+          value: 3年先まで
+          sub: の宿泊に使える
+        - label: 併用
+          value: 最大3種類
+          sub: 予約済みの宿にもあとから使える
+      cta: 使い方と対象の自治体はリプ欄から
     conditions:
       - 寄付する自治体と金額で、対象の宿が違う
     link: https://a.r10.to/hgXXbA

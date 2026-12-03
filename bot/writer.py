@@ -93,7 +93,7 @@ def build_user_prompt(kind: str, facts: dict, examples: list[str], feedback: lis
         f"# 今回の投稿の種類: {kind}",
         KIND_INSTRUCTIONS[kind],
         "# 事実（ここにある情報だけを使う）",
-        json.dumps(facts, ensure_ascii=False, indent=2, default=str),
+        json.dumps({k: v for k, v in facts.items() if not k.startswith("_")}, ensure_ascii=False, indent=2, default=str),
     ]
     if examples:
         parts.append("# このアカウントで反応が良かった過去の投稿（雰囲気の参考。内容は真似しない）")
