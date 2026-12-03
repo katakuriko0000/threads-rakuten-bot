@@ -1,0 +1,15 @@
+# roundup（商品まとめ）投稿に使う商品リスト。
+# 楽天APIが使えるようになるまでは、ここに手で追加する。
+# 楽天アフィリエイトの管理画面で商品を検索 →「リンク作成」で出る短縮URL（a.r10.to/...）を affiliate_url に貼る。
+# 数字は商品ページで確認したものだけを書く（AI はここにある数字しか使わない）。
+#
+# 例:
+#   - name: 北海道産 ホタテ 1kg
+#     category: ふるさと納税
+#     price: 8500            # 円（ふるさと納税なら寄付額）
+#     unit: 1kg              # 単価計算用（任意）
+#     point_rate: 1          # ポイント倍率（任意）
+#     review_count: 31677    # レビュー件数（任意）
+#     review_average: 4.84   # 評価（任意）
+#     affiliate_url: https://a.r10.to/xxxxxx
+products: []

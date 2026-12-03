@@ -1,0 +1,55 @@
+# 毎週月曜：投稿の数字を集めてレポートを作る＋スレッズのトークンを延長する
+name: weekly
+
+on:
+  schedule:
+    - cron: "0 0 * * 1"   # 日本時間 月曜 9:00
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: bot-repo-write
+  cancel-in-progress: false
+
+jobs:
+  weekly:
+    runs-on: ubuntu-latest
+    env:
+      HAS_PAT: ${{ secrets.GH_PAT != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+
+      - name: 数字を集めてレポートを作る
+        env:
+          THREADS_ACCESS_TOKEN: ${{ secrets.THREADS_ACCESS_TOKEN }}
+          THREADS_USER_ID: ${{ secrets.THREADS_USER_ID }}
+        run: python -m bot insights
+
+      - name: レポートを保存
+        run: |
+          git config user.name "threads-bot"
+          git config user.email "threads-bot@users.noreply.github.com"
+          git add data reports
+          git diff --cached --quiet || (git commit -m "週次レポートを追加" && git pull --rebase -q && git push)
+
+      # トークン延長（任意）: Secrets に GH_PAT（このリポジトリの Secrets を書き換えられるトークン）を
+      # 登録したときだけ動く。登録しない場合は 50 日ごとに手でトークンを貼り替える
+      - name: トークンを延長
+        id: refresh
+        if: ${{ env.HAS_PAT == 'true' }}
+        env:
+          THREADS_ACCESS_TOKEN: ${{ secrets.THREADS_ACCESS_TOKEN }}
+        run: python -m bot refresh-token
+      - name: 新しいトークンを保存
+        if: ${{ steps.refresh.outputs.token != '' }}
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT }}
+        run: |
+          echo "::add-mask::${{ steps.refresh.outputs.token }}"
+          gh secret set THREADS_ACCESS_TOKEN --body "${{ steps.refresh.outputs.token }}" --repo "${{ github.repository }}"

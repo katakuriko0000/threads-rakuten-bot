@@ -1,0 +1,58 @@
+# ===== 全体の設定 =====
+timezone: Asia/Tokyo
+
+# 投稿の枠。GitHub Actions の時刻（.github/workflows/post.yml）と名前を合わせる
+#   type: info     … 保存したくなる情報（セール日程・締切）を画像カードで
+#   type: question … 問いかけ投稿（リンクなし）
+#   type: roundup  … 商品まとめ（content/products.yaml か楽天APIから）
+#   require_approval: true にすると下書きで止まり、あなたが承認してから投稿される
+slots:
+  morning:
+    type: info
+    require_approval: false
+  noon:
+    type: question
+    require_approval: false
+  night:
+    type: roundup
+    require_approval: true
+
+# 投稿文を書く AI（Claude API）
+claude:
+  model: claude-opus-5-5
+  effort: low
+
+# スレッズ
+threads:
+  api_base: https://graph.threads.net/v1.0
+  # 画像カードを置く公開URL。公開リポジトリなら次の形にする（空なら文字だけの投稿になる）
+  # 例: https://raw.githubusercontent.com/<GitHubユーザー名>/<リポジトリ名>/main/public
+  image_base_url: "https://raw.githubusercontent.com/katakuriko0000/threads-rakuten-bot/main/public"
+
+# 楽天ウェブサービスAPI（管理画面の復旧後、キーが取れたら enabled: true に）
+rakuten:
+  enabled: false
+  # 2026年の移行後のエンドポイント。バージョンは公式ドキュメントで確認して合わせる
+  search_endpoint: https://openapi.rakuten.co.jp/ichibams/api/IchibaItem/Search/20260701
+  keywords:
+    - 訳あり 送料無料 お米
+    - ふるさと納税 ホタテ
+    - トイレットペーパー まとめ買い
+  min_review_count: 100
+
+# 投稿文のチェック
+rules:
+  max_chars: 450            # スレッズの上限は500字。【PR】表記の分を残す
+  # 体験談に見える表現は禁止（使っていない商品を「使った」と書かないため）
+  banned_phrases:
+    - 使ってみた
+    - 使ってみました
+    - 実際に使って
+    - 愛用
+    - リピ買い
+    - リピしてる
+    - 買ってよかった
+    - 食べてみた
+    - 届きました
+    - うちでは
+    - 我が家では

@@ -1,0 +1,94 @@
+"""Threads API（公式）で投稿・リプ・インサイト取得を行う"""
+from __future__ import annotations
+
+import time
+
+import requests
+
+
+class ThreadsError(RuntimeError):
+    pass
+
+
+class ThreadsClient:
+    def __init__(self, access_token: str, user_id: str = "me",
+                 api_base: str = "https://graph.threads.net/v1.0", session=None, sleep=time.sleep):
+        self.token = access_token
+        self.user_id = user_id
+        self.base = api_base.rstrip("/")
+        self.s = session or requests.Session()
+        self.sleep = sleep
+
+    # --- 低レベル ---
+    def _request(self, method: str, path: str, params: dict) -> dict:
+        params = {k: v for k, v in params.items() if v is not None}
+        params["access_token"] = self.token
+        r = self.s.request(method, f"{self.base}/{path}", params=params, timeout=60)
+        try:
+            data = r.json()
+        except ValueError:
+            data = {}
+        if r.status_code >= 400 or "error" in data:
+            msg = data.get("error", {}).get("message") if isinstance(data.get("error"), dict) else r.text
+            raise ThreadsError(f"{method} {path} が失敗: {r.status_code} {msg}")
+        return data
+
+    def create_container(self, media_type: str, text: str | None = None, image_url: str | None = None,
+                         reply_to_id: str | None = None, is_carousel_item: bool = False,
+                         children: list[str] | None = None) -> str:
+        params = {
+            "media_type": media_type,
+            "text": text,
+            "image_url": image_url,
+            "reply_to_id": reply_to_id,
+            "is_carousel_item": "true" if is_carousel_item else None,
+            "children": ",".join(children) if children else None,
+        }
+        return self._request("POST", f"{self.user_id}/threads", params)["id"]
+
+    def wait_ready(self, container_id: str, timeout: float = 120, interval: float = 5) -> None:
+        """画像入りのコンテナは処理が終わるまで待ってから公開する"""
+        waited = 0.0
+        while True:
+            data = self._request("GET", container_id, {"fields": "status,error_message"})
+            status = data.get("status")
+            if status in ("FINISHED", "PUBLISHED"):
+                return
+            if status in ("ERROR", "EXPIRED"):
+                raise ThreadsError(f"コンテナ {container_id} が {status}: {data.get('error_message')}")
+            if waited >= timeout:
+                raise ThreadsError(f"コンテナ {container_id} の処理が {timeout} 秒で終わらない")
+            self.sleep(interval)
+            waited += interval
+
+    def publish(self, container_id: str) -> str:
+        return self._request("POST", f"{self.user_id}/threads_publish", {"creation_id": container_id})["id"]
+
+    # --- 高レベル ---
+    def post_text(self, text: str, reply_to_id: str | None = None) -> str:
+        cid = self.create_container("TEXT", text=text, reply_to_id=reply_to_id)
+        self.wait_ready(cid)
+        return self.publish(cid)
+
+    def post_image(self, text: str, image_url: str, reply_to_id: str | None = None) -> str:
+        cid = self.create_container("IMAGE", text=text, image_url=image_url, reply_to_id=reply_to_id)
+        self.wait_ready(cid)
+        return self.publish(cid)
+
+    def insights(self, media_id: str) -> dict:
+        """自分の投稿の数字（表示回数・いいね・リプなど）を取る"""
+        data = self._request("GET", f"{media_id}/insights",
+                             {"metric": "views,likes,replies,reposts,quotes,shares"})
+        out = {}
+        for m in data.get("data", []):
+            values = m.get("values") or [{}]
+            out[m["name"]] = m.get("total_value", {}).get("value", values[0].get("value", 0))
+        return out
+
+    def refresh_token(self) -> dict:
+        """長期トークン（60日）を延長する。返り値の access_token を保存し直す"""
+        r = self.s.get("https://graph.threads.net/refresh_access_token",
+                       params={"grant_type": "th_refresh_token", "access_token": self.token}, timeout=60)
+        if r.status_code >= 400:
+            raise ThreadsError(f"トークン更新が失敗: {r.status_code} {r.text}")
+        return r.json()

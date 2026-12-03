@@ -1,0 +1,118 @@
+"""投稿のネタ（イベント日程・商品・問いかけ）を集める"""
+from __future__ import annotations
+
+import random
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
+import requests
+
+from .config import CONTENT_DIR, load_yaml
+
+
+@dataclass
+class Event:
+    name: str
+    start: datetime
+    end: datetime
+    confirmed: bool
+    link: str = ""
+    points: list[str] = field(default_factory=list)
+
+    def status(self, at: datetime) -> str:
+        """開催前 / 開催中 / 終了 を返す"""
+        if at < self.start:
+            return "upcoming"
+        if at <= self.end:
+            return "ongoing"
+        return "ended"
+
+
+def _parse_dt(value, zone: ZoneInfo) -> datetime:
+    if isinstance(value, datetime):
+        dt = value
+    else:
+        dt = datetime.strptime(str(value).strip(), "%Y-%m-%d %H:%M")
+    return dt if dt.tzinfo else dt.replace(tzinfo=zone)
+
+
+def load_events(zone: ZoneInfo, path=None) -> list[Event]:
+    data = load_yaml(path or CONTENT_DIR / "events.yaml")
+    events = []
+    for e in data.get("events", []):
+        events.append(
+            Event(
+                name=e["name"],
+                start=_parse_dt(e["start"], zone),
+                end=_parse_dt(e["end"], zone),
+                confirmed=bool(e.get("confirmed", False)),
+                link=e.get("link") or "",
+                points=list(e.get("points") or []),
+            )
+        )
+    return events
+
+
+def pick_events(events: list[Event], at: datetime, days_ahead: int = 21) -> list[Event]:
+    """開催中と、days_ahead 日以内に始まるイベントを開始順に返す"""
+    limit = at + timedelta(days=days_ahead)
+    picked = [e for e in events if e.status(at) != "ended" and e.start <= limit]
+    return sorted(picked, key=lambda e: e.start)
+
+
+def load_products(path=None) -> list[dict]:
+    data = load_yaml(path or CONTENT_DIR / "products.yaml")
+    return [p for p in (data.get("products") or []) if p.get("name") and p.get("affiliate_url")]
+
+
+def load_topics(path=None) -> list[str]:
+    return list(load_yaml(path or CONTENT_DIR / "topics.yaml").get("topics") or [])
+
+
+def pick_products(products: list[dict], used_urls: set[str], n: int = 3, rng=random) -> list[dict]:
+    """最近使っていない商品を優先して n 件選ぶ"""
+    fresh = [p for p in products if p["affiliate_url"] not in used_urls]
+    pool = fresh if len(fresh) >= n else products
+    return rng.sample(pool, min(n, len(pool)))
+
+
+def rakuten_search(cfg: dict, keyword: str, app_id: str, access_key: str, affiliate_id: str) -> list[dict]:
+    """楽天市場 商品検索API で商品を取得し、products.yaml と同じ形に変換する。
+
+    注意: 2026年の移行後の仕様は、楽天の管理画面とドキュメントが止まっていて公式に確認できていない。
+    キーを取得したら `python -m bot check-rakuten` で実際の応答を確かめてから使う。
+    """
+    params = {
+        "applicationId": app_id,
+        "accessKey": access_key,
+        "affiliateId": affiliate_id,
+        "keyword": keyword,
+        "format": "json",
+        "formatVersion": 2,
+        "hits": 10,
+        "sort": "-reviewCount",
+    }
+    r = requests.get(cfg["search_endpoint"], params=params, timeout=30)
+    r.raise_for_status()
+    items = r.json().get("Items", [])
+    out = []
+    for it in items:
+        item = it.get("Item", it)  # formatVersion=1 の入れ子にも対応
+        if int(item.get("reviewCount") or 0) < int(cfg.get("min_review_count", 0)):
+            continue
+        url = item.get("affiliateUrl") or item.get("itemUrl")
+        if not url:
+            continue
+        out.append(
+            {
+                "name": item.get("itemName", "")[:60],
+                "category": keyword,
+                "price": item.get("itemPrice"),
+                "point_rate": item.get("pointRate"),
+                "review_count": item.get("reviewCount"),
+                "review_average": item.get("reviewAverage"),
+                "affiliate_url": url,
+            }
+        )
+    return out

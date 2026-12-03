@@ -1,0 +1,233 @@
+"""下書き作成 → 投稿 → 記録 の流れ"""
+from __future__ import annotations
+
+import json
+import os
+import random
+import re
+from datetime import datetime
+from pathlib import Path
+
+from . import cards, sources, writer
+from .config import DATA_DIR, DRAFTS_DIR, PUBLIC_DIR, ROOT, now, tz
+from .threads import ThreadsClient
+
+WEEKDAYS = "月火水木金土日"
+HISTORY = DATA_DIR / "history.jsonl"
+INSIGHTS = DATA_DIR / "insights.json"
+
+
+# ---------- 小物 ----------
+def fmt_dt(dt: datetime) -> str:
+    return f"{dt.month}/{dt.day}({WEEKDAYS[dt.weekday()]}) {dt:%H:%M}"
+
+
+def unit_price(price, unit: str | None) -> str | None:
+    """「1kgあたり◯円」のような単価を出す（unit が '5kg' '12ロール' などのとき）"""
+    if not price or not unit:
+        return None
+    m = re.match(r"^\s*([\d.]+)\s*(.+)$", str(unit))
+    if not m or float(m.group(1)) == 0:
+        return None
+    per = float(price) / float(m.group(1))
+    return f"1{m.group(2)}あたり約{per:,.0f}円"
+
+
+def read_jsonl(path: Path) -> list[dict]:
+    if not path.exists():
+        return []
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
+def append_jsonl(path: Path, row: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+
+def best_examples(kind: str, n: int = 3) -> list[str]:
+    """過去の同じ種類の投稿から、いいねが多かったものを返す（AI への参考例）"""
+    metrics = json.loads(INSIGHTS.read_text(encoding="utf-8")) if INSIGHTS.exists() else {}
+    rows = [h for h in read_jsonl(HISTORY) if h.get("kind") == kind and h.get("media_id") in metrics]
+    rows.sort(key=lambda h: metrics[h["media_id"]].get("likes", 0), reverse=True)
+    return [h["text"] for h in rows[:n]]
+
+
+# ---------- 種類ごとのネタ作り ----------
+def build_info(config: dict, at: datetime) -> tuple[dict, list[dict], list[str]]:
+    events = sources.pick_events(sources.load_events(tz(config)), at)
+    if not events:
+        raise LookupError("近いイベントがない（content/events.yaml を更新してください）")
+    facts = {"今日": fmt_dt(at), "events": []}
+    rows, links = [], []
+    for e in events:
+        status = e.status(at)
+        label = {"ongoing": "開催中", "upcoming": "開催予定"}[status]
+        hours_left = (e.end - at).total_seconds() / 3600
+        if status == "ongoing" and hours_left <= 48:
+            label = "まもなく終了"
+        facts["events"].append({
+            "name": e.name, "start": fmt_dt(e.start), "end": fmt_dt(e.end),
+            "status": label, "確定": e.confirmed, "points": e.points,
+        })
+        rows.append({
+            "head": f"{fmt_dt(e.start)}〜{fmt_dt(e.end)}" + ("" if e.confirmed else "（予想）"),
+            "body": f"{e.name}【{label}】",
+            "note": " / ".join(e.points[:2]),
+        })
+        if e.link:
+            links.append(f"▼{e.name}\n{e.link}")
+    replies = ["\n\n".join(links) + "\n\n※楽天アフィリエイトのリンクです"] if links else []
+    return facts, rows, replies
+
+
+def build_question(config: dict, at: datetime, rng=random) -> tuple[dict, list[dict], list[str]]:
+    topics = sources.load_topics()
+    used = {h.get("topic") for h in read_jsonl(HISTORY)[-10:]}
+    fresh = [t for t in topics if t not in used] or topics
+    return {"topic": rng.choice(fresh), "今日": fmt_dt(at)}, [], []
+
+
+def build_roundup(config: dict, at: datetime, rng=random) -> tuple[dict, list[dict], list[str]]:
+    products = sources.load_products()
+    rcfg = config.get("rakuten", {})
+    if rcfg.get("enabled"):
+        kw = rng.choice(rcfg.get("keywords") or [""])
+        products += sources.rakuten_search(rcfg, kw, os.environ["RAKUTEN_APP_ID"],
+                                           os.environ["RAKUTEN_ACCESS_KEY"], os.environ["RAKUTEN_AFFILIATE_ID"])
+    if not products:
+        raise LookupError("商品がない（content/products.yaml に追加するか、楽天APIを有効にしてください）")
+    used = {u for h in read_jsonl(HISTORY)[-20:] for u in h.get("link_urls", [])}
+    picked = sources.pick_products(products, used, n=3, rng=rng)
+    facts, rows, lines = {"products": []}, [], []
+    marks = "①②③④⑤"
+    for i, p in enumerate(picked):
+        per = unit_price(p.get("price"), p.get("unit"))
+        f = {k: p.get(k) for k in ("name", "category", "price", "unit", "point_rate", "review_count", "review_average")}
+        f["単価"] = per
+        facts["products"].append({k: v for k, v in f.items() if v not in (None, "")})
+        note = []
+        if p.get("review_average"):
+            note.append(f"レビュー{p['review_average']}（{int(p.get('review_count') or 0):,}件）")
+        if p.get("point_rate") and int(p["point_rate"]) > 1:
+            note.append(f"ポイント{p['point_rate']}倍")
+        head = f"{marks[i]} {int(p['price']):,}円" if p.get("price") else marks[i]
+        rows.append({"head": head + (f" / {per}" if per else ""), "body": p["name"], "note": " / ".join(note)})
+        lines.append(f"{marks[i]}{p['name']}\n{p['affiliate_url']}")
+    replies = ["\n\n".join(lines) + "\n\n※楽天アフィリエイトのリンクです。価格は変わることがあります"]
+    return facts, rows, replies
+
+
+BUILDERS = {"info": build_info, "question": build_question, "roundup": build_roundup}
+
+
+# ---------- 下書き ----------
+def prepare(slot: str, config: dict, offline: bool = False, at: datetime | None = None) -> dict:
+    """投稿の下書き（本文・画像・リンク用リプ）を作って drafts/ に保存する"""
+    at = at or now(config)
+    scfg = config["slots"][slot]
+    kind = scfg["type"]
+    facts, rows, replies = BUILDERS[kind](config, at)
+
+    if offline:
+        result = writer.write_offline(kind, facts)
+    else:
+        result = writer.write_with_claude(kind, facts, config, examples=best_examples(kind))
+    text = result["text"]
+    problems = writer.check_text(text, config.get("rules", {}))
+    if problems:
+        raise writer.RuleViolation(" / ".join(problems))
+    if replies:
+        text = writer.add_pr_label(text)
+
+    draft_id = f"{at:%Y%m%d-%H%M}-{slot}"
+    image_rel = None
+    if rows:
+        footer = "保存しておくと見返せます" + ("　※（予想）は楽天の発表前" if kind == "info" else "　※価格は投稿時点")
+        image_path = PUBLIC_DIR / "cards" / f"{draft_id}.png"
+        cards.render_card(result.get("card_title") or "楽天のお得まとめ", rows, footer, image_path)
+        image_rel = image_path.relative_to(PUBLIC_DIR).as_posix()
+
+    draft = {
+        "id": draft_id, "slot": slot, "kind": kind, "created_at": at.isoformat(),
+        "text": text, "image": image_rel, "replies": replies,
+        "link_urls": re.findall(r"https?://\S+", "\n".join(replies)),
+        "topic": facts.get("topic"), "auto": not scfg.get("require_approval", False),
+        "status": "pending",
+    }
+    DRAFTS_DIR.mkdir(parents=True, exist_ok=True)
+    (DRAFTS_DIR / f"{draft_id}.json").write_text(json.dumps(draft, ensure_ascii=False, indent=2), encoding="utf-8")
+    return draft
+
+
+def list_drafts(status: str = "pending") -> list[dict]:
+    drafts = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(DRAFTS_DIR.glob("*.json"))]
+    return [d for d in drafts if d.get("status") == status]
+
+
+def make_client(config: dict) -> ThreadsClient:
+    return ThreadsClient(os.environ["THREADS_ACCESS_TOKEN"], os.environ.get("THREADS_USER_ID", "me"),
+                         config.get("threads", {}).get("api_base", "https://graph.threads.net/v1.0"))
+
+
+# ---------- 投稿 ----------
+def publish(draft_id: str, config: dict, client: ThreadsClient | None = None) -> dict:
+    path = DRAFTS_DIR / f"{draft_id}.json"
+    draft = json.loads(path.read_text(encoding="utf-8"))
+    if draft["status"] != "pending":
+        raise ValueError(f"{draft_id} は {draft['status']} なので投稿しない")
+    client = client or make_client(config)
+    base = config.get("threads", {}).get("image_base_url", "").rstrip("/")
+
+    if draft.get("image") and base:
+        media_id = client.post_image(draft["text"], f"{base}/{draft['image']}")
+    else:
+        media_id = client.post_text(draft["text"])
+    reply_ids = [client.post_text(r, reply_to_id=media_id) for r in draft.get("replies", [])]
+
+    draft.update(status="published", media_id=media_id, reply_ids=reply_ids, published_at=now(config).isoformat())
+    path.write_text(json.dumps(draft, ensure_ascii=False, indent=2), encoding="utf-8")
+    append_jsonl(HISTORY, {k: draft.get(k) for k in
+                           ("id", "slot", "kind", "text", "topic", "link_urls", "media_id", "published_at")})
+    return draft
+
+
+def publish_auto(config: dict, client: ThreadsClient | None = None) -> list[dict]:
+    """承認不要の下書きをすべて投稿する"""
+    return [publish(d["id"], config, client) for d in list_drafts() if d.get("auto")]
+
+
+# ---------- 分析 ----------
+def collect_insights(config: dict, client: ThreadsClient | None = None, report_dir: Path | None = None) -> Path:
+    """投稿ごとの数字を集めて、週次レポート（Markdown）を書く"""
+    client = client or make_client(config)
+    history = read_jsonl(HISTORY)[-100:]
+    metrics = json.loads(INSIGHTS.read_text(encoding="utf-8")) if INSIGHTS.exists() else {}
+    for h in history:
+        if h.get("media_id"):
+            metrics[h["media_id"]] = client.insights(h["media_id"])
+    INSIGHTS.parent.mkdir(parents=True, exist_ok=True)
+    INSIGHTS.write_text(json.dumps(metrics, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    lines = [f"# 週次レポート {now(config):%Y-%m-%d}", "", "## 種類・時間帯ごとの平均", "",
+             "| 枠 | 種類 | 投稿数 | 表示 | いいね | リプ |", "|---|---|---|---|---|---|"]
+    groups: dict[tuple, list[dict]] = {}
+    for h in history:
+        m = metrics.get(h.get("media_id") or "")
+        if m:
+            groups.setdefault((h["slot"], h["kind"]), []).append(m)
+    for (slot, kind), ms in sorted(groups.items()):
+        avg = lambda k: sum(m.get(k, 0) for m in ms) / len(ms)  # noqa: E731
+        lines.append(f"| {slot} | {kind} | {len(ms)} | {avg('views'):.0f} | {avg('likes'):.1f} | {avg('replies'):.1f} |")
+    top = sorted((h for h in history if h.get("media_id") in metrics),
+                 key=lambda h: metrics[h["media_id"]].get("likes", 0), reverse=True)[:5]
+    lines += ["", "## いいねが多かった投稿 TOP5", ""]
+    for h in top:
+        m = metrics[h["media_id"]]
+        first = h["text"].replace("【PR】", "").strip().splitlines()[0]
+        lines.append(f"- いいね{m.get('likes', 0)} / 表示{m.get('views', 0)}（{h['kind']}）: {first}")
+    out_dir = report_dir or ROOT / "reports"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out = out_dir / f"weekly-{now(config):%Y%m%d}.md"
+    out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return out

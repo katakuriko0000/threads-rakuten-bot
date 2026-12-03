@@ -1,0 +1,72 @@
+# 毎日の自動投稿（下書きを作る → 画像を公開 → 承認不要のものを投稿）
+name: post
+
+on:
+  schedule:
+    # GitHub の時刻は UTC。日本時間 = UTC + 9 時間（混雑時は数分〜数十分遅れることがある）
+    - cron: "30 22 * * *"   # 日本時間 7:30  → morning
+    - cron: "15 3 * * *"    # 日本時間 12:15 → noon
+    - cron: "0 12 * * *"    # 日本時間 21:00 → night
+  workflow_dispatch:
+    inputs:
+      slot:
+        description: "枠の名前（morning / noon / night）"
+        required: true
+        default: morning
+
+permissions:
+  contents: write
+
+concurrency:
+  group: bot-repo-write
+  cancel-in-progress: false
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 日本語フォントを入れる
+        run: sudo apt-get update -q && sudo apt-get install -y -q fonts-noto-cjk
+      - run: pip install -r requirements.txt
+
+      - name: 枠を決める
+        id: slot
+        run: |
+          case "${{ github.event.schedule }}" in
+            "30 22 * * *") echo "slot=morning" >> "$GITHUB_OUTPUT" ;;
+            "15 3 * * *")  echo "slot=noon" >> "$GITHUB_OUTPUT" ;;
+            "0 12 * * *")  echo "slot=night" >> "$GITHUB_OUTPUT" ;;
+            *)             echo "slot=${{ inputs.slot }}" >> "$GITHUB_OUTPUT" ;;
+          esac
+
+      - name: 下書きを作る
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          RAKUTEN_APP_ID: ${{ secrets.RAKUTEN_APP_ID }}
+          RAKUTEN_ACCESS_KEY: ${{ secrets.RAKUTEN_ACCESS_KEY }}
+          RAKUTEN_AFFILIATE_ID: ${{ secrets.RAKUTEN_AFFILIATE_ID }}
+        run: python -m bot prepare --slot "${{ steps.slot.outputs.slot }}"
+
+      - name: 下書きと画像を保存（画像を公開URLにする）
+        run: |
+          git config user.name "threads-bot"
+          git config user.email "threads-bot@users.noreply.github.com"
+          git add drafts public
+          git diff --cached --quiet || (git commit -m "下書きを追加 (${{ steps.slot.outputs.slot }})" && git pull --rebase -q && git push)
+          sleep 20
+
+      - name: 承認不要の下書きを投稿
+        env:
+          THREADS_ACCESS_TOKEN: ${{ secrets.THREADS_ACCESS_TOKEN }}
+          THREADS_USER_ID: ${{ secrets.THREADS_USER_ID }}
+        run: python -m bot publish --auto
+
+      - name: 投稿記録を保存
+        if: always()
+        run: |
+          git add drafts data
+          git diff --cached --quiet || (git commit -m "投稿記録を更新" && git pull --rebase -q && git push)

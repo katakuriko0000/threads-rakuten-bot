@@ -1,0 +1,152 @@
+"""ボットの主要な動きのテスト（ネットワークには出ない）"""
+import json
+import random
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+import pytest
+from PIL import Image
+
+from bot import pipeline, sources, writer
+from bot.config import load_config
+from bot.threads import ThreadsClient, ThreadsError
+
+JST = ZoneInfo("Asia/Tokyo")
+
+
+@pytest.fixture
+def sandbox(tmp_path, monkeypatch):
+    """下書き・画像・記録の保存先を一時フォルダに差し替える"""
+    monkeypatch.setattr(pipeline, "DRAFTS_DIR", tmp_path / "drafts")
+    monkeypatch.setattr(pipeline, "PUBLIC_DIR", tmp_path / "public")
+    monkeypatch.setattr(pipeline, "HISTORY", tmp_path / "data" / "history.jsonl")
+    monkeypatch.setattr(pipeline, "INSIGHTS", tmp_path / "data" / "insights.json")
+    return tmp_path
+
+
+# ---------- 投稿文のチェック ----------
+def test_check_text_ok():
+    rules = load_config()["rules"]
+    assert writer.check_text("え、まだエントリーしてない？\n\nみんなは何買う？", rules) == []
+
+
+@pytest.mark.parametrize("text,keyword", [
+    ("このお米、実際に使ってよかった", "実際に使って"),
+    ("詳しくは https://a.r10.to/abc", "URL"),
+    ("あ" * 451, "文字を超えている"),
+])
+def test_check_text_ng(text, keyword):
+    problems = writer.check_text(text, load_config()["rules"])
+    assert any(keyword in p for p in problems)
+
+
+def test_pr_label():
+    assert writer.add_pr_label("本文").startswith("【PR】\n")
+    assert writer.add_pr_label("【PR】\n本文").count("【PR】") == 1
+
+
+# ---------- ネタ選び ----------
+def test_pick_events_skips_ended_and_far_future():
+    at = datetime(2026, 12, 3, 9, 0, tzinfo=JST)
+    events = sources.load_events(JST)
+    picked = [e.name for e in sources.pick_events(events, at)]
+    assert picked[0] == "楽天ふるさと納税 今年分の締切"  # 開始が早い順
+    assert "楽天スーパーSALE" in picked
+    later = datetime(2027, 1, 5, tzinfo=JST)
+    assert sources.pick_events(events, later) == []
+
+
+def test_unit_price():
+    assert pipeline.unit_price(8800, "5kg") == "1kgあたり約1,760円"
+    assert pipeline.unit_price(8800, None) is None
+
+
+def test_pick_products_prefers_unused():
+    products = [{"name": str(i), "affiliate_url": f"u{i}"} for i in range(5)]
+    picked = sources.pick_products(products, {"u0", "u1"}, n=3, rng=random.Random(1))
+    assert {p["affiliate_url"] for p in picked} == {"u2", "u3", "u4"}
+
+
+# ---------- 下書き作成 ----------
+def test_prepare_info_makes_card_and_no_reply_without_links(sandbox):
+    config = load_config()
+    at = datetime(2026, 12, 3, 7, 30, tzinfo=JST)
+    d = pipeline.prepare("morning", config, offline=True, at=at)
+    assert d["kind"] == "info" and d["auto"] is True
+    img = Image.open(sandbox / "public" / d["image"])
+    assert img.size == (1080, 1350)
+    # events.yaml の link が空なのでリプ欄も【PR】も付かない
+    assert d["replies"] == [] and not d["text"].startswith("【PR】")
+
+
+def test_prepare_roundup_needs_approval_and_has_links(sandbox, monkeypatch):
+    products = [{"name": f"商品{i}", "price": 1000 * (i + 1), "unit": "2kg",
+                 "affiliate_url": f"https://a.r10.to/x{i}"} for i in range(4)]
+    monkeypatch.setattr(sources, "load_products", lambda: products)
+    d = pipeline.prepare("night", load_config(), offline=True, at=datetime(2026, 12, 3, 21, tzinfo=JST))
+    assert d["auto"] is False
+    assert d["text"].startswith("【PR】")
+    assert len(d["link_urls"]) == 3
+    assert "https://a.r10.to" not in d["text"]
+
+
+def test_prepare_roundup_without_products_is_skipped(sandbox, monkeypatch):
+    monkeypatch.setattr(sources, "load_products", lambda: [])
+    with pytest.raises(LookupError):
+        pipeline.prepare("night", load_config(), offline=True)
+
+
+# ---------- スレッズ投稿（偽のサーバーで確認） ----------
+class FakeResponse:
+    def __init__(self, data, status=200):
+        self._data, self.status_code, self.text = data, status, json.dumps(data)
+
+    def json(self):
+        return self._data
+
+
+class FakeSession:
+    def __init__(self):
+        self.calls = []
+        self.n = 0
+
+    def request(self, method, url, params, timeout):
+        self.calls.append((method, url, dict(params)))
+        if url.endswith("/threads"):
+            self.n += 1
+            return FakeResponse({"id": f"c{self.n}"})
+        if url.endswith("/threads_publish"):
+            return FakeResponse({"id": f"m-{params['creation_id']}"})
+        if "fields" in params:
+            return FakeResponse({"status": "FINISHED"})
+        return FakeResponse({"error": {"message": "unknown"}}, 400)
+
+
+def test_publish_posts_main_then_link_reply(sandbox, monkeypatch):
+    products = [{"name": f"商品{i}", "price": 1000, "affiliate_url": f"https://a.r10.to/x{i}"} for i in range(3)]
+    monkeypatch.setattr(sources, "load_products", lambda: products)
+    config = load_config()
+    config["threads"]["image_base_url"] = "https://example.com/public"
+    d = pipeline.prepare("night", config, offline=True, at=datetime(2026, 12, 3, 21, tzinfo=JST))
+
+    fake = FakeSession()
+    client = ThreadsClient("TOKEN", session=fake, sleep=lambda s: None)
+    done = pipeline.publish(d["id"], config, client)
+
+    creates = [c for c in fake.calls if c[1].endswith("/threads")]
+    assert creates[0][2]["media_type"] == "IMAGE"
+    assert creates[0][2]["image_url"] == f"https://example.com/public/{d['image']}"
+    assert creates[1][2]["reply_to_id"] == done["media_id"]  # リンクはリプ欄
+    assert "a.r10.to" in creates[1][2]["text"]
+    assert pipeline.read_jsonl(pipeline.HISTORY)[0]["media_id"] == done["media_id"]
+    with pytest.raises(ValueError):  # 二重投稿しない
+        pipeline.publish(d["id"], config, client)
+
+
+def test_threads_error_is_raised():
+    class Bad(FakeSession):
+        def request(self, method, url, params, timeout):
+            return FakeResponse({"error": {"message": "Invalid OAuth access token"}}, 401)
+
+    with pytest.raises(ThreadsError, match="Invalid OAuth"):
+        ThreadsClient("x", session=Bad()).post_text("hi")

@@ -1,0 +1,37 @@
+# 承認待ちの下書きを投稿する（GitHub のアプリやサイトから「Run workflow」で実行）
+name: approve
+
+on:
+  workflow_dispatch:
+    inputs:
+      draft_id:
+        description: "投稿する下書きのID（drafts フォルダのファイル名から .json を除いたもの）"
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: bot-repo-write
+  cancel-in-progress: false
+
+jobs:
+  approve:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: 投稿する
+        env:
+          THREADS_ACCESS_TOKEN: ${{ secrets.THREADS_ACCESS_TOKEN }}
+          THREADS_USER_ID: ${{ secrets.THREADS_USER_ID }}
+        run: python -m bot publish "${{ inputs.draft_id }}"
+      - name: 投稿記録を保存
+        run: |
+          git config user.name "threads-bot"
+          git config user.email "threads-bot@users.noreply.github.com"
+          git add drafts data
+          git diff --cached --quiet || (git commit -m "下書きを承認して投稿" && git pull --rebase -q && git push)
