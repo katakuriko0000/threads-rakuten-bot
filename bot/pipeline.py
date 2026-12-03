@@ -127,7 +127,29 @@ def build_roundup(config: dict, at: datetime, rng=random) -> tuple[dict, list[di
     return facts, rows, replies
 
 
-BUILDERS = {"info": build_info, "question": build_question, "roundup": build_roundup}
+def build_travel(config: dict, at: datetime, rng=random) -> tuple[dict, list[dict], list[str]]:
+    """楽天トラベルのお得情報。最近使っていないネタを1つ選ぶ"""
+    deals = sources.load_travel_deals(tz(config), at)
+    if not deals:
+        raise LookupError("使える楽天トラベルのネタがない（content/travel.yaml を更新してください）")
+    recent = [u for h in read_jsonl(HISTORY)[-30:] for u in h.get("link_urls", [])]
+    # 使ったことがないもの → 一番昔に使ったもの の順で選ぶ
+    unused = [d for d in deals if d["link"] not in recent]
+    deal = rng.choice(unused) if unused else min(deals, key=lambda d: max(i for i, u in enumerate(recent) if u == d["link"]))
+    facts = {
+        "title": deal["title"],
+        "内容": [{k: r[k] for k in ("head", "body", "note") if r.get(k)} for r in deal.get("rows", [])],
+        "必ず書く条件": deal.get("conditions", []),
+        "確認日": (lambda c: f"{c.month}/{c.day}" if hasattr(c, "month") else str(c))(deal.get("checked_at", "")),
+        "今日": fmt_dt(at),
+    }
+    rows = [{"head": r.get("head", ""), "body": r.get("body", ""), "note": r.get("note", "")} for r in deal.get("rows", [])]
+    replies = [f"▼{deal.get('link_label', '詳しくはここ')}\n{deal['link']}\n\n"
+               "※楽天アフィリエイトのリンクです。料金・クーポンは日程・人数・在庫で変わるので、予約前に確認してね"]
+    return facts, rows, replies
+
+
+BUILDERS = {"info": build_info, "question": build_question, "roundup": build_roundup, "travel": build_travel}
 
 
 # ---------- 下書き ----------
@@ -144,6 +166,8 @@ def prepare(slot: str, config: dict, offline: bool = False, at: datetime | None 
         result = writer.write_with_claude(kind, facts, config, examples=best_examples(kind))
     text = result["text"]
     problems = writer.check_text(text, config.get("rules", {}))
+    if kind == "travel":
+        problems += writer.check_travel_text(text)
     if problems:
         raise writer.RuleViolation(" / ".join(problems))
     if replies:
@@ -154,6 +178,8 @@ def prepare(slot: str, config: dict, offline: bool = False, at: datetime | None 
     if rows:
         if kind == "info":
             footer = "保存しておくと見返せます　※（予想）は楽天の発表前"
+        elif kind == "travel":
+            footer = f"※{facts.get('確認日', '')}時点の公式情報。料金は日程・人数で変わります"
         else:
             footer = f"※価格は{facts.get('価格の確認日', '確認日')}時点。最新は商品ページで"
         image_path = PUBLIC_DIR / "cards" / f"{draft_id}.png"

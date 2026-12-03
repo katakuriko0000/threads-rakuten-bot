@@ -16,6 +16,10 @@ slots:
   night:
     type: roundup
     require_approval: true
+  travel:
+    # 楽天トラベルのお得情報（content/travel.yaml）。文章の質を確かめるまでは承認制
+    type: travel
+    require_approval: true
 
 # 投稿文を書く AI（Claude API）
 claude:

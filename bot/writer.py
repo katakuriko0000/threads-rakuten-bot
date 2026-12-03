@@ -5,7 +5,7 @@ import json
 import re
 
 SYSTEM_PROMPT = """\
-あなたは Threads（スレッズ）で「楽天のお得情報（食品・日用品・ふるさと納税）」を発信するアカウントの投稿担当です。
+あなたは Threads（スレッズ）で「楽天のお得情報（食品・日用品・ふるさと納税・楽天トラベル）」を発信するアカウントの投稿担当です。
 読者は20〜40代の、楽天で日用品や食品をまとめ買いする人です。
 
 # 伸びる投稿の型（実際のスレッズの分析から）
@@ -28,6 +28,14 @@ KIND_INSTRUCTIONS = {
     "question": "読者が思わずコメントしたくなる問いかけ投稿にする。宣伝はしない。選択肢（①②③）を出すと答えやすい。",
     "roundup": "画像カードに商品をまとめてある。本文では「どういう人に向いているか」「比べるポイント」を事実だけで書く。リンクはリプ欄にあると最後に一言添える。価格は「価格の確認日」時点のもので、変わることがある点も短く触れる。",
 }
+
+KIND_INSTRUCTIONS["travel"] = (
+    "楽天トラベルのお得情報を紹介する。予約前の人が「知りたい」と思う情報（割引率、クーポン、期限、条件）を整理する立場で書く。"
+    "1行目は驚きや『知らないと損』で始める（例:「え、楽天トラベルでこれ半額以下？」）。誇張はせず、事実にある数字だけを使う。"
+    "料金を書くときは、必ず人数（◯名利用時の1人あたりなど）と食事の条件と『日程で変わる』を同じ投稿の中に書く（楽天トラベルの規約）。"
+    "『必ず書く条件』はすべて本文に入れる。最後は『口コミと料金をチェックしてみて』のように、リプ欄のリンクで確認したくなる一言と、"
+    "『年末年始どこ行く？』のような問いかけで締める。泊まった・行った体験は書かない。"
+)
 
 OUTPUT_SCHEMA = {
     "type": "object",
@@ -57,6 +65,20 @@ def check_text(text: str, rules: dict) -> list[str]:
             problems.append(f"禁止表現「{phrase}」が入っている")
     if not text.strip():
         problems.append("本文が空")
+    return problems
+
+
+def check_travel_text(text: str) -> list[str]:
+    """楽天トラベルの規約: 料金を書くなら条件（人数・日程）を省かない"""
+    problems = []
+    if re.search(r"\d[\d,]*円", text):
+        if not re.search(r"\d名|名利用|人あたり|1人", text):
+            problems.append("料金を書いているのに人数の条件がない")
+        if "日程" not in text and "日にち" not in text:
+            problems.append("料金を書いているのに『日程で変わる』の注意がない")
+    for phrase in ("泊まってみた", "泊まりました", "泊まった", "行ってきた", "宿泊した"):
+        if phrase in text:
+            problems.append(f"体験談の表現「{phrase}」が入っている")
     return problems
 
 
@@ -110,6 +132,8 @@ def write_with_claude(kind: str, facts: dict, config: dict, examples: list[str] 
         raw = next(b.text for b in response.content if b.type == "text")
         result = json.loads(raw)
         feedback = check_text(result["text"], rules)
+        if kind == "travel":
+            feedback += check_travel_text(result["text"])
         if not feedback:
             return result
     raise RuleViolation("ルール違反が直らなかった: " + " / ".join(feedback))
@@ -125,6 +149,12 @@ def write_offline(kind: str, facts: dict) -> dict:
         }
     if kind == "question":
         return {"text": f"ちょっと聞きたい！\n\n{facts.get('topic', '')}\n\nコメントで教えて〜", "card_title": ""}
+    if kind == "travel":
+        cond = "\n".join(f"・{c}" for c in facts.get("必ず書く条件", []))
+        return {
+            "text": f"え、これ知ってた？\n\n{facts.get('title', '')}\n\n{cond}\n\n詳しい条件と口コミはリプ欄から👇\n冬休み、どこ行く？",
+            "card_title": facts.get("title", "")[:16],
+        }
     return {
         "text": "比べてみると、選び方が見えてきます。\n\n気になるものはリプ欄にリンクを置いておきます👇",
         "card_title": "楽天のお得まとめ",

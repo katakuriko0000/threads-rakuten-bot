@@ -119,6 +119,40 @@ def test_prepare_roundup_without_products_is_skipped(sandbox, monkeypatch):
         pipeline.prepare("night", load_config(), offline=True)
 
 
+# ---------- 楽天トラベル ----------
+def test_travel_deals_skip_expired():
+    at = datetime(2026, 12, 29, 12, 0, tzinfo=JST)  # スーパーSALE 終了後
+    titles = [d["title"] for d in sources.load_travel_deals(JST, at)]
+    assert titles == ["ふるさと納税で旅行クーポン"]
+
+
+def test_travel_deals_have_links_and_conditions():
+    deals = sources.load_travel_deals(JST, datetime(2026, 12, 3, 19, tzinfo=JST))
+    assert len(deals) == 5
+    for d in deals:
+        assert d["link"].startswith("https://a.r10.to/")
+        assert d.get("conditions") and d.get("checked_at")
+
+
+@pytest.mark.parametrize("text,ok", [
+    ("71%OFFで6,900円〜！\n2名1室利用時の1人あたり・食事なし、日程で変わるよ", True),
+    ("71%OFFで6,900円〜！", False),               # 条件なしの料金は規約違反
+    ("最大35%OFFのクーポン、エントリーしてね", True),  # 料金を書いていなければ OK
+    ("ここ泊まったけど最高", False),
+])
+def test_check_travel_text(text, ok):
+    assert (writer.check_travel_text(text) == []) is ok
+
+
+def test_prepare_travel_draft(sandbox):
+    d = pipeline.prepare("travel", load_config(), offline=True, at=datetime(2026, 12, 3, 19, tzinfo=JST))
+    assert d["kind"] == "travel" and d["auto"] is False
+    assert d["text"].startswith("【PR】")
+    assert d["link_urls"][0].startswith("https://a.r10.to/")
+    assert "日程・人数" in d["replies"][0]
+    assert (sandbox / "public" / d["image"]).exists()
+
+
 # ---------- スレッズ投稿（偽のサーバーで確認） ----------
 class FakeResponse:
     def __init__(self, data, status=200):

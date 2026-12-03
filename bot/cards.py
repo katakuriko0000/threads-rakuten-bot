@@ -75,8 +75,12 @@ def render_card(title: str, rows: list[dict], footer: str, out_path: Path) -> Pa
             cy += 40
         y += h
 
-    # フッター
-    d.text((60, H - 100), footer, font=f_foot, fill=SUB)
+    # フッター（長いときは2行に折り返す）
+    foot_lines = _wrap(d, footer, f_foot, W - 120)[:2]
+    fy = H - 60 - 44 * len(foot_lines)
+    for line in foot_lines:
+        d.text((60, fy), line, font=f_foot, fill=SUB)
+        fy += 44
     out_path.parent.mkdir(parents=True, exist_ok=True)
     img.save(out_path, "PNG", optimize=True)
     return out_path

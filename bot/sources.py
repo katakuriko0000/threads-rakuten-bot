@@ -66,6 +66,18 @@ def load_products(path=None) -> list[dict]:
     return [p for p in (data.get("products") or []) if p.get("name") and p.get("affiliate_url")]
 
 
+def load_travel_deals(zone: ZoneInfo, at: datetime, path=None) -> list[dict]:
+    """楽天トラベルのネタのうち、期限が切れていないものを返す"""
+    deals = []
+    for d in load_yaml(path or CONTENT_DIR / "travel.yaml").get("deals") or []:
+        if not (d.get("title") and d.get("link")):
+            continue
+        if d.get("valid_until") and _parse_dt(d["valid_until"], zone) < at:
+            continue
+        deals.append(d)
+    return deals
+
+
 def load_topics(path=None) -> list[str]:
     return list(load_yaml(path or CONTENT_DIR / "topics.yaml").get("topics") or [])
 
