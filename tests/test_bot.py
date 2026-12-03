@@ -140,12 +140,12 @@ def test_info_card_ending_soon_is_first():
 def test_travel_deals_skip_expired():
     at = datetime(2026, 12, 29, 12, 0, tzinfo=JST)  # スーパーSALE 終了後
     titles = [d["title"] for d in sources.load_travel_deals(JST, at)]
-    assert titles == ["ふるさと納税で旅行クーポン"]
+    assert titles == ["ふるさと納税で旅行クーポン", "冬旅しまね宿泊キャンペーン", "ゆるり平日、周遊えひめ割"]
 
 
 def test_travel_deals_have_links_and_conditions():
     deals = sources.load_travel_deals(JST, datetime(2026, 12, 3, 19, tzinfo=JST))
-    assert len(deals) == 5
+    assert len(deals) == 9
     for d in deals:
         assert d["link"].startswith("https://a.r10.to/")
         assert d.get("conditions") and d.get("checked_at")

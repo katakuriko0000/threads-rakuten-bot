@@ -109,10 +109,13 @@ def render_travel_card(card: dict, footer: str, out_path: Path) -> Path:
     d.text((pad + 24, 60 + 8), label, font=f_label, fill=NAVY)
 
     # 名前（最大2行）
-    name_lines = _wrap(d, card.get("name", ""), _font(64), W - pad * 2)
-    f_name = _font(64 if len(name_lines) == 1 else 52)
+    # 名前は、まず1行に収まるまで縮め（44pxまで）、それでも無理なら2行にする
+    name = card.get("name", "")
+    f_name = _fit(d, name, 64, W - pad * 2, min_size=44)
+    if _text_w(d, name, f_name) > W - pad * 2:
+        f_name = _font(52)
     y = 150
-    for line in _wrap(d, card.get("name", ""), f_name, W - pad * 2)[:2]:
+    for line in _wrap(d, name, f_name, W - pad * 2)[:2]:
         d.text((pad, y), line, font=f_name, fill=(255, 255, 255))
         y += f_name.size + 14
 
@@ -120,19 +123,21 @@ def render_travel_card(card: dict, footer: str, out_path: Path) -> Path:
     badge = card.get("badge", "")
     if badge:
         import re as _re
-        m = _re.match(r"^(最大)?(\d+)(%?)(.*)$", badge)
+        m = _re.match(r"^(最大)?(\d[\d,]*)(%|円)?(.*)$", badge)
         by = max(y + 30, 270)
         if m:
-            prefix, num, pct, rest = m.group(1) or "", m.group(2), m.group(3), m.group(4)
-            f_num = _font(200)
-            f_pct = _font(100)
+            prefix, num, pct, rest = m.group(1) or "", m.group(2), m.group(3) or "", m.group(4)
+            # 「5,000」のように長い数字は小さめにする
+            f_num = _font(200 if len(num) <= 2 else 150)
+            f_pct = _font(100 if len(num) <= 2 else 80)
             x = pad - 6
             if prefix:
                 d.text((pad, by + 70), prefix, font=_font(64), fill=(255, 255, 255))
                 x = pad + _text_w(d, prefix, _font(64)) + 12
-            d.text((x, by - 40), num, font=f_num, fill=CORAL)
+            dy = 200 - f_num.size  # 数字を小さくした分だけ下げて、下端をそろえる
+            d.text((x, by - 40 + dy * 0.85), num, font=f_num, fill=CORAL)
             nx = x + _text_w(d, num, f_num) + 8
-            d.text((nx, by + 30), pct, font=f_pct, fill=CORAL)
+            d.text((nx, by + 30 + dy * 0.6), pct, font=f_pct, fill=CORAL)
             if rest.strip():
                 d.text((nx, by + 130), rest.strip(), font=_font(56), fill=(255, 255, 255))
         else:
