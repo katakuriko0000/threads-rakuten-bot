@@ -26,6 +26,10 @@ slots:
     # 楽天トラベルのお得情報（content/travel.yaml）。文章の質を確かめるまでは承認制
     type: travel
     require_approval: true
+  tips:
+    # 手動で動かすとき用（定時実行はなし）。お得ワザの下書きを1つ作る
+    type: tips
+    require_approval: true
 
 # 投稿文を書く AI（Claude API）
 claude:

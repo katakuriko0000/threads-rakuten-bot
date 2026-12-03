@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       slot:
-        description: "枠の名前（morning / noon / night / travel）"
+        description: "枠の名前（morning / noon / night / travel / tips）"
         required: true
         default: morning
 
