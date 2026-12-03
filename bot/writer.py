@@ -112,7 +112,7 @@ def write_with_claude(kind: str, facts: dict, config: dict, examples: list[str] 
     rules = config.get("rules", {})
     ccfg = config.get("claude", {})
     feedback: list[str] = []
-    for _ in range(2):
+    for _ in range(3):  # ルール違反なら最大2回書き直させる
         response = client.beta.messages.create(
             model=ccfg.get("model", "claude-opus-5-5"),
             max_tokens=4000,
