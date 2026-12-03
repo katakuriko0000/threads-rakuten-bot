@@ -143,6 +143,13 @@ def test_publish_posts_main_then_link_reply(sandbox, monkeypatch):
         pipeline.publish(d["id"], config, client)
 
 
+def test_empty_user_id_falls_back_to_me(monkeypatch):
+    # GitHub Actions は未登録の Secret を空文字で渡す
+    monkeypatch.setenv("THREADS_ACCESS_TOKEN", "x")
+    monkeypatch.setenv("THREADS_USER_ID", "")
+    assert pipeline.make_client(load_config()).user_id == "me"
+
+
 def test_threads_error_is_raised():
     class Bad(FakeSession):
         def request(self, method, url, params, timeout):

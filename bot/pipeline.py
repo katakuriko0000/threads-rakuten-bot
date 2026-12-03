@@ -166,7 +166,8 @@ def list_drafts(status: str = "pending") -> list[dict]:
 
 
 def make_client(config: dict) -> ThreadsClient:
-    return ThreadsClient(os.environ["THREADS_ACCESS_TOKEN"], os.environ.get("THREADS_USER_ID", "me"),
+    # Secrets を登録していないと空文字が渡るので、空なら "me" を使う
+    return ThreadsClient(os.environ["THREADS_ACCESS_TOKEN"], os.environ.get("THREADS_USER_ID") or "me",
                          config.get("threads", {}).get("api_base", "https://graph.threads.net/v1.0"))
 
 
