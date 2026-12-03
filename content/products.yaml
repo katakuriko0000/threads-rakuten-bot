@@ -45,6 +45,47 @@ products:
     review_average: 4.77
     checked_at: 2026-12-03
     affiliate_url: https://a.r10.to/hgh8c4
+  - name: 千葉県銚子市 訳あり 厚切り塩銀鮭 切り身（1kg〜選べる）
+    category: ふるさと納税
+    price: 9000
+    price_from: true
+    review_count: 7062
+    review_average: 4.72
+    checked_at: 2026-12-03
+    affiliate_url: https://a.r10.to/h5DfzD
+  - name: 大阪府泉佐野市 厚切り牛タン 訳あり（容量が選べる）
+    category: ふるさと納税
+    price: 8000
+    price_from: true
+    review_count: 8965
+    review_average: 4.44
+    checked_at: 2026-12-03
+    affiliate_url: https://a.r10.to/hPsqHW
+  - name: 北海道白糠町 いくら醤油漬け（200g〜選べる）
+    category: ふるさと納税
+    price: 16000
+    price_from: true
+    review_count: 12016
+    review_average: 4.75
+    checked_at: 2026-12-03
+    affiliate_url: https://a.r10.to/hgXBqR
+
+  # --- 大掃除（2026-12-03 の売れ筋分析から追加） ---
+  - name: カビ取りジェル プロ仕様 100g（浴室・水まわり用）
+    category: 大掃除
+    price: 2090   # 通常価格。12/4 19:59 までの予約特価（1,672円）は使わない
+    review_count: 3196
+    review_average: 4.52
+    checked_at: 2026-12-03
+    affiliate_url: https://a.r10.to/hF6ctr
+  - name: お風呂の排水口ヘアキャッチャー（ゴミ受けカバー）
+    category: 大掃除
+    price: 1040
+    price_from: true
+    review_count: 5999
+    review_average: 4.66
+    checked_at: 2026-12-03
+    affiliate_url: https://a.r10.to/hPAgsC
 
   # --- 日用品 ---
   - name: トイレットペーパー 3倍巻き 芯なし シングル 150m 48ロール
