@@ -78,7 +78,34 @@ def build_info(config: dict, at: datetime) -> tuple[dict, list[dict], list[str]]
         if e.link:
             links.append(f"▼{e.name}\n{e.link}")
     replies = ["\n\n".join(links) + "\n\n※楽天アフィリエイトのリンクです"] if links else []
+    facts["_card"] = {"type": "info", **info_card(events, at, has_links=bool(links))}
     return facts, rows, replies
+
+
+def info_card(events: list, at: datetime, has_links: bool) -> dict:
+    """朝の日程カードの中身。一番「今見てほしい」イベントを先頭にする"""
+    items = []
+    for e in events:
+        status = e.status(at)
+        if not e.confirmed:
+            label = "予想"
+        elif status == "ongoing":
+            label = "まもなく終了" if (e.end - at).total_seconds() <= 48 * 3600 else "開催中"
+        else:
+            label = "開催予定"
+        period = f"{fmt_dt(e.end)}まで" if status == "ongoing" else f"{fmt_dt(e.start)}〜{fmt_dt(e.end)}"
+        soon = status == "upcoming" and (e.start - at).total_seconds() <= 7 * 24 * 3600
+        # 優先度: まもなく終了 → 7日以内に始まる → 開催中 → それ以降 → 予想
+        prio = {"まもなく終了": 0, "開催中": 2, "開催予定": 1 if soon else 3, "予想": 4}[label]
+        items.append((prio, e.start, {"name": e.name, "period": period, "status": label,
+                                      "note": " / ".join(e.points[:2])}))
+    items.sort(key=lambda x: (x[0], x[1]))
+    return {
+        "label": "楽天のお得カレンダー",
+        "title": "これからの楽天イベント",
+        "events": [x[2] for x in items],
+        "cta": "エントリーページはリプ欄のリンクから" if has_links else "",
+    }
 
 
 def build_question(config: dict, at: datetime, rng=random) -> tuple[dict, list[dict], list[str]]:
@@ -124,6 +151,22 @@ def build_roundup(config: dict, at: datetime, rng=random) -> tuple[dict, list[di
         d = datetime.fromisoformat(checked[0])
         facts["価格の確認日"] = f"{d.month}/{d.day}"
     replies = ["\n\n".join(lines) + "\n\n※楽天アフィリエイトのリンクです。価格は変わることがあるので、商品ページで確認してください"]
+    category = picked[0].get("category") or "楽天のお得まとめ"
+    word = "寄付額" if category == "ふるさと納税" else "価格"
+    facts["_card"] = {
+        "type": "roundup",
+        "label": category,
+        "title": f"{category}を比べてみた",  # AI の見出しがあれば prepare で置き換える
+        "subtitle": f"{len(picked)}つを比較｜{word}は{facts.get('価格の確認日', '登録')}時点",
+        "items": [{
+            "name": p["name"],
+            "price": f.get("価格", ""),
+            "unit_price": f.get("単価", ""),
+            "rating": str(p.get("review_average") or ""),
+            "reviews": f"{int(p.get('review_count') or 0):,}" if p.get("review_count") else "",
+        } for p, f in zip(picked, facts["products"])],
+        "cta": "商品リンクはリプ欄から",
+    }
     return facts, rows, replies
 
 
@@ -184,8 +227,15 @@ def prepare(slot: str, config: dict, offline: bool = False, at: datetime | None 
         else:
             footer = f"※価格は{facts.get('価格の確認日', '確認日')}時点。最新は商品ページで"
         image_path = PUBLIC_DIR / "cards" / f"{draft_id}.png"
-        if facts.get("_card"):
-            cards.render_travel_card(facts["_card"], footer + "。宿の写真は規約により掲載していません", image_path)
+        card = facts.get("_card")
+        if card and card.get("type") == "info":
+            cards.render_info_card(card, footer, image_path)
+        elif card and card.get("type") == "roundup":
+            if result.get("card_title"):
+                card = {**card, "title": result["card_title"]}
+            cards.render_roundup_card(card, footer, image_path)
+        elif card:
+            cards.render_travel_card(card, footer + "。宿の写真は規約により掲載していません", image_path)
         else:
             cards.render_card(result.get("card_title") or "楽天のお得まとめ", rows, footer, image_path)
         image_rel = image_path.relative_to(PUBLIC_DIR).as_posix()

@@ -119,6 +119,23 @@ def test_prepare_roundup_without_products_is_skipped(sandbox, monkeypatch):
         pipeline.prepare("night", load_config(), offline=True)
 
 
+def test_info_card_puts_urgent_event_first():
+    at = datetime(2026, 12, 3, 7, 30, tzinfo=JST)
+    events = sources.pick_events(sources.load_events(JST), at)
+    card = pipeline.info_card(events, at, has_links=True)
+    # 翌日始まるスーパーSALE が、開催中のふるさと納税より先に来る
+    assert [e["name"] for e in card["events"]][:2] == ["楽天スーパーSALE", "楽天ふるさと納税 今年分の締切"]
+    assert card["events"][-1]["status"] == "予想"
+    assert card["events"][1]["period"].endswith("まで")  # 開催中は「◯まで」
+
+
+def test_info_card_ending_soon_is_first():
+    at = datetime(2026, 12, 10, 12, 0, tzinfo=JST)  # スーパーSALE 終了まで約14時間
+    events = sources.pick_events(sources.load_events(JST), at)
+    card = pipeline.info_card(events, at, has_links=True)
+    assert card["events"][0] == {**card["events"][0], "name": "楽天スーパーSALE", "status": "まもなく終了"}
+
+
 # ---------- 楽天トラベル ----------
 def test_travel_deals_skip_expired():
     at = datetime(2026, 12, 29, 12, 0, tzinfo=JST)  # スーパーSALE 終了後

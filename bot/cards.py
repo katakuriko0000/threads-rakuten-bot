@@ -193,6 +193,163 @@ def render_travel_card(card: dict, footer: str, out_path: Path) -> Path:
     return out_path
 
 
+# ---------- 共通パーツ（新デザイン） ----------
+PAD = 64
+STATUS_COLORS = {
+    "開催中": CORAL,
+    "まもなく終了": CORAL,
+    "開催予定": GOLD,
+    "予想": (150, 160, 175),
+}
+
+
+def _hero(d: ImageDraw.ImageDraw, h: int) -> None:
+    d.rectangle([0, 0, W, h], fill=NAVY)
+    d.ellipse([W - 360, -220, W + 220, 360], fill=NAVY_2)
+    d.ellipse([W - 160, 200, W + 60, 420], fill=NAVY_2)
+
+
+def _pill(d: ImageDraw.ImageDraw, x: float, y: float, text: str, bg, fg, size: int = 32) -> float:
+    """角丸の帯を描き、右端の x を返す"""
+    f = _font(size)
+    w = _text_w(d, text, f)
+    hgt = size + 26
+    d.rounded_rectangle([x, y, x + w + size * 1.5, y + hgt], radius=hgt / 2, fill=bg)
+    d.text((x + size * 0.75, y + 13 - size * 0.12), text, font=f, fill=fg)
+    return x + w + size * 1.5
+
+
+def _cta(d: ImageDraw.ImageDraw, text: str) -> None:
+    if not text:
+        return
+    f = _fit(d, text + "　→", 38, W - PAD * 2 - 60)
+    d.rounded_rectangle([PAD, H - 200, W - PAD, H - 120], radius=40, fill=CORAL)
+    w = _text_w(d, text + "　→", f)
+    d.text(((W - w) / 2, H - 200 + (80 - f.size) / 2 - 4), text + "　→", font=f, fill=(255, 255, 255))
+
+
+def _footer(d: ImageDraw.ImageDraw, text: str) -> None:
+    f = _font(24, bold=False)
+    lines = _wrap(d, text, f, W - PAD * 2)[:2]
+    y = H - 30 - 32 * len(lines)
+    for line in lines:
+        d.text((PAD, y), line, font=f, fill=MUTED)
+        y += 32
+
+
+def _save(img: Image.Image, out_path: Path) -> Path:
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    img.save(out_path, "PNG", optimize=True)
+    return out_path
+
+
+def render_info_card(card: dict, footer: str, out_path: Path) -> Path:
+    """朝の「楽天イベント日程」カード。
+
+    card: label / title / events: [{name, period, status, note}]（先頭を大きく見せる）/ cta
+      status は 開催中・まもなく終了・開催予定・予想 のどれか
+    """
+    img = Image.new("RGB", (W, H), CREAM)
+    d = ImageDraw.Draw(img)
+    events = card.get("events", [])
+    _hero(d, 560)
+    _pill(d, PAD, 60, card.get("label", "楽天のお得カレンダー"), GOLD, NAVY)
+    d.text((PAD, 150), card.get("title", "これからの楽天イベント"),
+           font=_fit(d, card.get("title", ""), 56, W - PAD * 2), fill=(255, 255, 255))
+
+    # 一番近いイベントを大きく
+    if events:
+        top = events[0]
+        y = 250
+        _pill(d, PAD, y, top.get("status", ""), STATUS_COLORS.get(top.get("status"), GOLD), (255, 255, 255), 30)
+        y += 80
+        f_name = _fit(d, top["name"], 76, W - PAD * 2, min_size=48)
+        d.text((PAD, y), top["name"], font=f_name, fill=(255, 255, 255))
+        y += f_name.size + 22
+        d.text((PAD, y), top.get("period", ""), font=_fit(d, top.get("period", ""), 44, W - PAD * 2), fill=GOLD)
+        if top.get("note"):
+            d.text((PAD, y + 64), top["note"], font=_fit(d, top["note"], 30, W - PAD * 2, bold=False, min_size=22),
+                   fill=(210, 220, 235))
+
+    # 残りを白いカードで並べる
+    rest = events[1:4]
+    y = 600
+    row_h = min(210, (H - 240 - y) // max(len(rest), 1))
+    for ev in rest:
+        d.rounded_rectangle([PAD - 16, y, W - PAD + 16, y + row_h - 18], radius=28, fill=(255, 255, 255))
+        color = STATUS_COLORS.get(ev.get("status"), GOLD)
+        d.rounded_rectangle([PAD - 16, y, PAD + 4, y + row_h - 18], radius=10, fill=color)  # 左の色帯
+        px = _pill(d, PAD + 30, y + 22, ev.get("status", ""), color, (255, 255, 255), 24)
+        d.text((px + 18, y + 18), ev["name"], font=_fit(d, ev["name"], 40, W - PAD * 2 - (px - PAD) - 30), fill=INK)
+        d.text((PAD + 30, y + 82), ev.get("period", ""), font=_fit(d, ev.get("period", ""), 34, W - PAD * 2 - 60),
+               fill=NAVY)
+        if ev.get("note") and row_h >= 170:
+            d.text((PAD + 30, y + 134), ev["note"], font=_fit(d, ev["note"], 26, W - PAD * 2 - 60, bold=False, min_size=20),
+                   fill=MUTED)
+        y += row_h
+    _cta(d, card.get("cta", ""))
+    _footer(d, footer)
+    return _save(img, out_path)
+
+
+def render_roundup_card(card: dict, footer: str, out_path: Path) -> Path:
+    """夜の「商品比較」カード。
+
+    card: label（カテゴリ）/ title / subtitle / items: [{name, price, unit_price, rating, reviews, note}] / cta
+    """
+    img = Image.new("RGB", (W, H), CREAM)
+    d = ImageDraw.Draw(img)
+    items = card.get("items", [])[:3]
+    _hero(d, 400)
+    _pill(d, PAD, 60, card.get("label", "楽天のお得まとめ"), GOLD, NAVY)
+    title = card.get("title", "")
+    f_title = _fit(d, title, 72, W - PAD * 2, min_size=48)
+    d.text((PAD, 150), title, font=f_title, fill=(255, 255, 255))
+    if card.get("subtitle"):
+        d.text((PAD, 150 + f_title.size + 28), card["subtitle"],
+               font=_fit(d, card["subtitle"], 34, W - PAD * 2, bold=False), fill=(210, 220, 235))
+
+    top, bottom = 340, H - 230
+    gap = 20
+    ch = (bottom - top - gap * (len(items) - 1)) // max(len(items), 1)
+    ch = min(ch, 300)
+    marks = "①②③"
+    for i, it in enumerate(items):
+        y0 = top + i * (ch + gap)
+        d.rounded_rectangle([PAD - 16, y0 + 8, W - PAD + 16, y0 + ch + 8], radius=30, fill=(230, 224, 214))
+        d.rounded_rectangle([PAD - 16, y0, W - PAD + 16, y0 + ch], radius=30, fill=(255, 255, 255))
+        # 番号の丸
+        d.ellipse([PAD + 10, y0 + 26, PAD + 80, y0 + 96], fill=CORAL)
+        num = str(i + 1)
+        fn = _font(40)
+        d.text((PAD + 45 - _text_w(d, num, fn) / 2, y0 + 33), num, font=fn, fill=(255, 255, 255))
+        # 商品名（最大2行）
+        tx = PAD + 104
+        f_nm = _font(32)
+        ny = y0 + 26
+        for line in _wrap(d, it.get("name", ""), f_nm, W - PAD - tx)[:2]:
+            d.text((tx, ny), line, font=f_nm, fill=INK)
+            ny += 42
+        # 価格と単価
+        py = y0 + ch - 100
+        price = it.get("price", "")
+        f_pr = _fit(d, price, 60, 460)
+        d.text((tx, py), price, font=f_pr, fill=NAVY)
+        x = tx + _text_w(d, price, f_pr) + 20
+        if it.get("unit_price"):
+            x = _pill(d, x, py + 14, it["unit_price"], GOLD, NAVY, 26) + 16
+        # 口コミ
+        if it.get("rating"):
+            ry = y0 + ch - 44 if ch >= 230 else py + 18
+            rx = W - PAD - 10 - _text_w(d, f"{it['rating']}（{it.get('reviews', '')}件）", _font(26, bold=False)) - 36
+            if ch >= 230:
+                _star(d, rx + 12, ry + 14, 14, GOLD)
+                d.text((rx + 32, ry), f"{it['rating']}（{it.get('reviews', '')}件）", font=_font(26, bold=False), fill=MUTED)
+    _cta(d, card.get("cta", ""))
+    _footer(d, footer)
+    return _save(img, out_path)
+
+
 def render_card(title: str, rows: list[dict], footer: str, out_path: Path) -> Path:
     """rows: [{"head": "12/4(金) 20:00〜", "body": "楽天スーパーSALE", "note": "エントリー必須"}]"""
     img = Image.new("RGB", (W, H), BG)

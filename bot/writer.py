@@ -158,5 +158,5 @@ def write_offline(kind: str, facts: dict) -> dict:
         }
     return {
         "text": "比べてみると、選び方が見えてきます。\n\n気になるものはリプ欄にリンクを置いておきます👇",
-        "card_title": "楽天のお得まとめ",
+        "card_title": "",
     }
