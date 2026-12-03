@@ -1,0 +1,2 @@
+# 投稿記録は複数のワークフローが同時に追記するので、両方の行を残す
+data/history.jsonl merge=union

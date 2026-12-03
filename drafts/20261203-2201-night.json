@@ -15,5 +15,7 @@
   ],
   "topic": null,
   "auto": false,
-  "status": "pending"
+  "status": "published",
+  "published_at": "2026-12-03T22:0x+09:00（approve #5。投稿は成功したが記録の保存に失敗）",
+  "note": "media_id は記録できなかった。スレッズには投稿済み"
 }
