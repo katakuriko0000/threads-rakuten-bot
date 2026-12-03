@@ -67,15 +67,38 @@ def test_pick_products_prefers_unused():
     assert {p["affiliate_url"] for p in picked} == {"u2", "u3", "u4"}
 
 
+def test_pick_products_keeps_one_category():
+    products = sources.load_products()
+    for seed in range(10):
+        picked = sources.pick_products(products, set(), n=3, rng=random.Random(seed))
+        assert len({p["category"] for p in picked}) == 1
+
+
+def test_registered_products_have_valid_links():
+    for p in sources.load_products():
+        assert p["affiliate_url"].startswith("https://a.r10.to/")
+        assert p.get("category") and p.get("checked_at")
+
+
 # ---------- 下書き作成 ----------
-def test_prepare_info_makes_card_and_no_reply_without_links(sandbox):
+def test_prepare_info_makes_card_and_link_reply(sandbox):
     config = load_config()
     at = datetime(2026, 12, 3, 7, 30, tzinfo=JST)
     d = pipeline.prepare("morning", config, offline=True, at=at)
     assert d["kind"] == "info" and d["auto"] is True
     img = Image.open(sandbox / "public" / d["image"])
     assert img.size == (1080, 1350)
-    # events.yaml の link が空なのでリプ欄も【PR】も付かない
+    # リンクのあるイベントはリプ欄に付き、本文には【PR】が付く
+    assert d["text"].startswith("【PR】")
+    assert "https://a.r10.to/hPQTOp" in d["replies"][0]
+
+
+def test_prepare_info_without_links_has_no_pr(sandbox, monkeypatch):
+    events = sources.load_events(JST)
+    for e in events:
+        e.link = ""
+    monkeypatch.setattr(sources, "load_events", lambda zone: events)
+    d = pipeline.prepare("morning", load_config(), offline=True, at=datetime(2026, 12, 3, 7, 30, tzinfo=JST))
     assert d["replies"] == [] and not d["text"].startswith("【PR】")
 
 

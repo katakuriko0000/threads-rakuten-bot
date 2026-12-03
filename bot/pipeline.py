@@ -101,9 +101,15 @@ def build_roundup(config: dict, at: datetime, rng=random) -> tuple[dict, list[di
     picked = sources.pick_products(products, used, n=3, rng=rng)
     facts, rows, lines = {"products": []}, [], []
     marks = "①②③④⑤"
+    checked = sorted(str(p["checked_at"]) for p in picked if p.get("checked_at"))
     for i, p in enumerate(picked):
         per = unit_price(p.get("price"), p.get("unit"))
-        f = {k: p.get(k) for k in ("name", "category", "price", "unit", "point_rate", "review_count", "review_average")}
+        is_furusato = p.get("category") == "ふるさと納税"
+        price_label = ""
+        if p.get("price"):
+            price_label = ("寄付 " if is_furusato else "") + f"{int(p['price']):,}円" + ("〜" if p.get("price_from") else "")
+        f = {k: p.get(k) for k in ("name", "category", "unit", "point_rate", "review_count", "review_average")}
+        f["価格"] = price_label or None
         f["単価"] = per
         facts["products"].append({k: v for k, v in f.items() if v not in (None, "")})
         note = []
@@ -111,10 +117,13 @@ def build_roundup(config: dict, at: datetime, rng=random) -> tuple[dict, list[di
             note.append(f"レビュー{p['review_average']}（{int(p.get('review_count') or 0):,}件）")
         if p.get("point_rate") and int(p["point_rate"]) > 1:
             note.append(f"ポイント{p['point_rate']}倍")
-        head = f"{marks[i]} {int(p['price']):,}円" if p.get("price") else marks[i]
+        head = f"{marks[i]} {price_label}" if price_label else marks[i]
         rows.append({"head": head + (f" / {per}" if per else ""), "body": p["name"], "note": " / ".join(note)})
         lines.append(f"{marks[i]}{p['name']}\n{p['affiliate_url']}")
-    replies = ["\n\n".join(lines) + "\n\n※楽天アフィリエイトのリンクです。価格は変わることがあります"]
+    if checked:
+        d = datetime.fromisoformat(checked[0])
+        facts["価格の確認日"] = f"{d.month}/{d.day}"
+    replies = ["\n\n".join(lines) + "\n\n※楽天アフィリエイトのリンクです。価格は変わることがあるので、商品ページで確認してください"]
     return facts, rows, replies
 
 
@@ -143,7 +152,10 @@ def prepare(slot: str, config: dict, offline: bool = False, at: datetime | None 
     draft_id = f"{at:%Y%m%d-%H%M}-{slot}"
     image_rel = None
     if rows:
-        footer = "保存しておくと見返せます" + ("　※（予想）は楽天の発表前" if kind == "info" else "　※価格は投稿時点")
+        if kind == "info":
+            footer = "保存しておくと見返せます　※（予想）は楽天の発表前"
+        else:
+            footer = f"※価格は{facts.get('価格の確認日', '確認日')}時点。最新は商品ページで"
         image_path = PUBLIC_DIR / "cards" / f"{draft_id}.png"
         cards.render_card(result.get("card_title") or "楽天のお得まとめ", rows, footer, image_path)
         image_rel = image_path.relative_to(PUBLIC_DIR).as_posix()

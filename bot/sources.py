@@ -71,10 +71,23 @@ def load_topics(path=None) -> list[str]:
 
 
 def pick_products(products: list[dict], used_urls: set[str], n: int = 3, rng=random) -> list[dict]:
-    """最近使っていない商品を優先して n 件選ぶ"""
-    fresh = [p for p in products if p["affiliate_url"] not in used_urls]
-    pool = fresh if len(fresh) >= n else products
-    return rng.sample(pool, min(n, len(pool)))
+    """同じカテゴリの商品を最大 n 件選ぶ（比べやすくするため）。
+
+    最近使っていない商品が多いカテゴリを優先する。
+    """
+    by_cat: dict[str, list[dict]] = {}
+    for p in products:
+        by_cat.setdefault(p.get("category") or "その他", []).append(p)
+    fresh_count = {c: sum(p["affiliate_url"] not in used_urls for p in ps) for c, ps in by_cat.items()}
+    best = max(fresh_count.values())
+    category = rng.choice(sorted(c for c, k in fresh_count.items() if k == best))
+    pool = by_cat[category]
+    fresh = [p for p in pool if p["affiliate_url"] not in used_urls]
+    used = [p for p in pool if p["affiliate_url"] in used_urls]
+    # 最近使っていないものから先に入れ、足りなければ使ったもので埋める
+    picked = rng.sample(fresh, min(n, len(fresh)))
+    picked += rng.sample(used, min(n - len(picked), len(used)))
+    return picked
 
 
 def rakuten_search(cfg: dict, keyword: str, app_id: str, access_key: str, affiliate_id: str) -> list[dict]:

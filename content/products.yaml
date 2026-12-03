@@ -1,15 +1,65 @@
 # roundup（商品まとめ）投稿に使う商品リスト。
-# 楽天APIが使えるようになるまでは、ここに手で追加する。
-# 楽天アフィリエイトの管理画面で商品を検索 →「リンク作成」で出る短縮URL（a.r10.to/...）を affiliate_url に貼る。
+# 1回の投稿では、同じ category の商品を最大3つ並べて比べる（カテゴリごとに2つ以上入れておく）。
+# 楽天アフィリエイトの「URLからリンクを作成」→ 短縮URL（a.r10.to/...）を affiliate_url に貼る。
 # 数字は商品ページで確認したものだけを書く（AI はここにある数字しか使わない）。
 #
-# 例:
-#   - name: 北海道産 ホタテ 1kg
-#     category: ふるさと納税
-#     price: 8500            # 円（ふるさと納税なら寄付額）
-#     unit: 1kg              # 単価計算用（任意）
-#     point_rate: 1          # ポイント倍率（任意）
-#     review_count: 31677    # レビュー件数（任意）
-#     review_average: 4.84   # 評価（任意）
-#     affiliate_url: https://a.r10.to/xxxxxx
-products: []
+# 項目:
+#   price        円（ふるさと納税なら寄付額）
+#   price_from   true なら「〜」付きで表示（容量が選べる商品の最低価格）
+#   unit         単価計算用（例: 5kg, 48ロール）。price に対応する量を書く
+#   checked_at   価格を確認した日（カードに「◯/◯時点」と出る）
+products:
+  # --- お米 ---
+  - name: 福島県産コシヒカリ 5kg（令和8年産）
+    category: お米
+    price: 3099
+    price_from: true
+    unit: 5kg
+    review_count: 39805
+    review_average: 4.71
+    checked_at: 2026-12-03
+    affiliate_url: https://a.r10.to/hFRm0v
+  - name: 家計応援まんぷく米 10kg（5kg×2袋）
+    category: お米
+    price: 3580
+    unit: 10kg
+    review_count: 14242
+    review_average: 4.28
+    checked_at: 2026-12-03
+    affiliate_url: https://a.r10.to/hgJX62
+
+  # --- ふるさと納税 ---
+  - name: 北海道別海町 ホタテ 訳あり（容量が選べる・最短当日発送）
+    category: ふるさと納税
+    price: 8500
+    price_from: true
+    review_count: 32005
+    review_average: 4.84
+    checked_at: 2026-12-03
+    affiliate_url: https://a.r10.to/hFIBuF
+  - name: 北海道紋別市 オホーツク海産 ホタテ玉冷（訳ありから選べる）
+    category: ふるさと納税
+    price: 11000
+    price_from: true
+    review_count: 8604
+    review_average: 4.77
+    checked_at: 2026-12-03
+    affiliate_url: https://a.r10.to/hgh8c4
+
+  # --- 日用品 ---
+  - name: トイレットペーパー 3倍巻き 芯なし シングル 150m 48ロール
+    category: トイレットペーパー
+    price: 4711
+    unit: 48ロール
+    review_count: 2893
+    review_average: 4.67
+    checked_at: 2026-12-03
+    affiliate_url: https://a.r10.to/h5Su6N
+  - name: トイレットペーパー 3.4倍 芯なし シングル 170m 48ロール
+    category: トイレットペーパー
+    price: 4750
+    unit: 48ロール
+    review_count: 2071
+    review_average: 4.52
+    checked_at: 2026-12-03
+    affiliate_url: https://a.r10.to/hPWJO0
