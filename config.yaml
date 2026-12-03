@@ -4,15 +4,21 @@ timezone: Asia/Tokyo
 # 投稿の枠。GitHub Actions の時刻（.github/workflows/post.yml）と名前を合わせる
 #   type: info     … 保存したくなる情報（セール日程・締切）を画像カードで
 #   type: question … 問いかけ投稿（リンクなし）
-#   type: roundup  … 商品まとめ（content/products.yaml か楽天APIから）
+#   type: roundup  … 商品まとめ（content/products.yaml か楽天APIから。季節ネタ content/seasons.yaml を優先）
+#   type: tips     … お得ワザ・豆知識（content/tips.yaml）
+#   type: travel   … 楽天トラベルのお得情報（content/travel.yaml）
+#   type をリストにすると、日ごとに順番に入れ替わる（ネタが無い種類は飛ばす）
 #   require_approval: true にすると下書きで止まり、あなたが承認してから投稿される
+#   require_approval_for: [種類] で、その種類のときだけ承認制にできる
 slots:
   morning:
     type: info
     require_approval: false
   noon:
-    type: question
+    # 問いかけ と お得ワザ を1日おきに。お得ワザは文章の質を確かめるまで承認制
+    type: [question, tips]
     require_approval: false
+    require_approval_for: [tips]
   night:
     type: roundup
     require_approval: true

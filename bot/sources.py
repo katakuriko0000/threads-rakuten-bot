@@ -78,6 +78,49 @@ def load_travel_deals(zone: ZoneInfo, at: datetime, path=None) -> list[dict]:
     return deals
 
 
+def load_tips(zone: ZoneInfo, at: datetime, path=None) -> list[dict]:
+    """お得ワザのうち、期限が切れていないものを返す"""
+    tips = []
+    for t in load_yaml(path or CONTENT_DIR / "tips.yaml").get("tips") or []:
+        if not t.get("card"):
+            continue
+        if t.get("valid_until") and _parse_dt(t["valid_until"], zone) < at:
+            continue
+        tips.append(t)
+    return tips
+
+
+def load_seasons(zone: ZoneInfo, at: datetime | None = None, path=None) -> list[dict]:
+    """季節ネタ（content/seasons.yaml）を返す。at を渡すと、その時期に当てはまるものだけ"""
+    p = path or CONTENT_DIR / "seasons.yaml"
+    if not p.exists():
+        return []
+    out = []
+    for s in load_yaml(p).get("seasons") or []:
+        if at is None or _parse_dt(s["from"], zone) <= at <= _parse_dt(s["to"], zone):
+            out.append(s)
+    return out
+
+
+def seasonal_pool(products: list[dict], zone: ZoneInfo, at: datetime, rng=random) -> tuple[list[dict], dict | None]:
+    """季節に合わせて商品の候補を絞る。
+
+    - seasons.yaml に載っているカテゴリは、その季節の期間中しか使わない
+    - 期間中の季節があれば、7割の確率でその季節のカテゴリから選ぶ（上に書いた季節ほど優先）
+    戻り値: (候補の商品, 使った季節 or None)
+    """
+    all_seasonal = {c for s in load_seasons(zone) for c in s.get("categories", [])}
+    active = load_seasons(zone, at)
+    active_cats = {c for s in active for c in s.get("categories", [])}
+    usable = [p for p in products if p.get("category") not in all_seasonal or p.get("category") in active_cats]
+    if active and rng.random() < 0.7:
+        for s in active:
+            in_season = [p for p in usable if p.get("category") in s.get("categories", [])]
+            if len(in_season) >= 2:
+                return in_season, s
+    return usable, None
+
+
 def load_topics(path=None) -> list[str]:
     return list(load_yaml(path or CONTENT_DIR / "topics.yaml").get("topics") or [])
 

@@ -355,6 +355,51 @@ def render_roundup_card(card: dict, footer: str, out_path: Path) -> Path:
     return _save(img, out_path)
 
 
+def render_tips_card(card: dict, footer: str, out_path: Path) -> Path:
+    """お得ワザ・豆知識カード。
+
+    card: label / title / subtitle / points: [{head, body}]（最大4つ）/ cta
+    """
+    img = Image.new("RGB", (W, H), CREAM)
+    d = ImageDraw.Draw(img)
+    points = card.get("points", [])[:4]
+    _hero(d, 400)
+    _pill(d, PAD, 60, card.get("label", "お得ワザ"), GOLD, NAVY)
+    title = card.get("title", "")
+    f_title = _fit(d, title, 80, W - PAD * 2, min_size=52)
+    d.text((PAD, 145), title, font=f_title, fill=(255, 255, 255))
+    if card.get("subtitle"):
+        d.text((PAD, 145 + f_title.size + 30), card["subtitle"],
+               font=_fit(d, card["subtitle"], 34, W - PAD * 2, bold=False), fill=(210, 220, 235))
+
+    top = 350
+    bottom = H - (230 if card.get("cta") else 130)
+    gap = 18
+    ch = (bottom - top - gap * (len(points) - 1)) // max(len(points), 1)
+    ch = min(ch, 240)
+    f_head = _font(36)
+    f_body = _font(30, bold=False)
+    for i, p in enumerate(points):
+        y0 = top + i * (ch + gap)
+        d.rounded_rectangle([PAD - 16, y0 + 6, W - PAD + 16, y0 + ch + 6], radius=28, fill=(230, 224, 214))
+        d.rounded_rectangle([PAD - 16, y0, W - PAD + 16, y0 + ch], radius=28, fill=(255, 255, 255))
+        d.ellipse([PAD + 8, y0 + 24, PAD + 72, y0 + 88], fill=CORAL)
+        num = str(i + 1)
+        fn = _font(36)
+        d.text((PAD + 40 - _text_w(d, num, fn) / 2, y0 + 30), num, font=fn, fill=(255, 255, 255))
+        tx = PAD + 96
+        d.text((tx, y0 + 28), p.get("head", ""), font=_fit(d, p.get("head", ""), 36, W - PAD - tx), fill=NAVY)
+        by = y0 + 82
+        for line in _wrap(d, p.get("body", ""), f_body, W - PAD - tx)[:3]:
+            if by + 34 > y0 + ch - 8:
+                break
+            d.text((tx, by), line, font=f_body, fill=INK)
+            by += 40
+    _cta(d, card.get("cta", ""))
+    _footer(d, footer)
+    return _save(img, out_path)
+
+
 def render_card(title: str, rows: list[dict], footer: str, out_path: Path) -> Path:
     """rows: [{"head": "12/4(金) 20:00〜", "body": "楽天スーパーSALE", "note": "エントリー必須"}]"""
     img = Image.new("RGB", (W, H), BG)

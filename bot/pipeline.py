@@ -125,8 +125,13 @@ def build_roundup(config: dict, at: datetime, rng=random) -> tuple[dict, list[di
     if not products:
         raise LookupError("商品がない（content/products.yaml に追加するか、楽天APIを有効にしてください）")
     used = {u for h in read_jsonl(HISTORY)[-20:] for u in h.get("link_urls", [])}
-    picked = sources.pick_products(products, used, n=3, rng=rng)
+    pool, season = sources.seasonal_pool(products, tz(config), at, rng=rng)
+    if not pool:
+        raise LookupError("今の時期に使える商品がない（products.yaml と seasons.yaml を確認してください）")
+    picked = sources.pick_products(pool, used, n=3, rng=rng)
     facts, rows, lines = {"products": []}, [], []
+    if season:
+        facts["季節"] = season["name"]
     marks = "①②③④⑤"
     checked = sorted(str(p["checked_at"]) for p in picked if p.get("checked_at"))
     for i, p in enumerate(picked):
@@ -155,14 +160,14 @@ def build_roundup(config: dict, at: datetime, rng=random) -> tuple[dict, list[di
     word = "寄付額" if category == "ふるさと納税" else "価格"
     facts["_card"] = {
         "type": "roundup",
-        "label": category,
+        "label": season["label"] if season else category,
         "title": f"{category}を比べてみた",  # AI の見出しがあれば prepare で置き換える
         "subtitle": f"{len(picked)}つを比較｜{word}は{facts.get('価格の確認日', '登録')}時点",
         "items": [{
             "name": p["name"],
             "price": f.get("価格", ""),
             "unit_price": f.get("単価", ""),
-            "rating": str(p.get("review_average") or ""),
+            "rating": f"{float(p['review_average']):.2f}" if p.get("review_average") else "",
             "reviews": f"{int(p.get('review_count') or 0):,}" if p.get("review_count") else "",
         } for p, f in zip(picked, facts["products"])],
         "cta": "商品リンクはリプ欄から",
@@ -193,7 +198,40 @@ def build_travel(config: dict, at: datetime, rng=random) -> tuple[dict, list[dic
     return facts, rows, replies
 
 
-BUILDERS = {"info": build_info, "question": build_question, "roundup": build_roundup, "travel": build_travel}
+def build_tips(config: dict, at: datetime, rng=random) -> tuple[dict, list[dict], list[str]]:
+    """お得ワザ・豆知識。最近使っていないネタを1つ選ぶ"""
+    tips = sources.load_tips(tz(config), at)
+    if not tips:
+        raise LookupError("使えるお得ワザがない（content/tips.yaml を更新してください）")
+    recent = [h.get("topic") for h in read_jsonl(HISTORY)[-30:]]
+    unused = [t for t in tips if t["title"] not in recent]
+    tip = rng.choice(unused) if unused else min(
+        tips, key=lambda t: max(i for i, x in enumerate(recent) if x == t["title"]))
+    c = tip.get("checked_at", "")
+    card = tip["card"]
+    facts = {
+        "topic": tip["title"],
+        "見出し": card.get("title", ""),
+        "補足": card.get("subtitle", ""),
+        "内容": card.get("points", []),
+        "確認日": f"{c.month}/{c.day}" if hasattr(c, "month") else str(c),
+        "_card": {"type": "tips", **card, "cta": card.get("cta", "") if tip.get("link") else ""},
+    }
+    replies = []
+    if tip.get("link"):
+        replies = [f"▼{tip.get('link_label', '詳しくはここ')}\n{tip['link']}\n\n※楽天アフィリエイトのリンクです"]
+    return facts, [], replies
+
+
+BUILDERS = {"info": build_info, "question": build_question, "roundup": build_roundup,
+            "travel": build_travel, "tips": build_tips}
+
+
+def choose_kind(scfg: dict, at: datetime) -> list[str]:
+    """枠の種類を決める。type がリストなら日ごとに順番に回し、使えないときは次の候補へ"""
+    kinds = scfg["type"] if isinstance(scfg["type"], list) else [scfg["type"]]
+    start = at.timetuple().tm_yday % len(kinds)
+    return kinds[start:] + kinds[:start]
 
 
 # ---------- 下書き ----------
@@ -201,8 +239,15 @@ def prepare(slot: str, config: dict, offline: bool = False, at: datetime | None 
     """投稿の下書き（本文・画像・リンク用リプ）を作って drafts/ に保存する"""
     at = at or now(config)
     scfg = config["slots"][slot]
-    kind = scfg["type"]
-    facts, rows, replies = BUILDERS[kind](config, at)
+    last_error = None
+    for kind in choose_kind(scfg, at):
+        try:
+            facts, rows, replies = BUILDERS[kind](config, at)
+            break
+        except LookupError as e:  # ネタがなければ次の種類へ
+            last_error = e
+    else:
+        raise last_error
 
     if offline:
         result = writer.write_offline(kind, facts)
@@ -219,9 +264,11 @@ def prepare(slot: str, config: dict, offline: bool = False, at: datetime | None 
 
     draft_id = f"{at:%Y%m%d-%H%M}-{slot}"
     image_rel = None
-    if rows:
+    if rows or facts.get("_card"):
         if kind == "info":
             footer = "保存しておくと見返せます　※（予想）は楽天の発表前"
+        elif kind == "tips":
+            footer = f"※{facts.get('確認日', '')}時点の楽天公式ページ（よくある質問・キャンペーン詳細）で確認。条件は変わることがあります"
         elif kind == "travel":
             footer = f"※{facts.get('確認日', '')}時点の公式情報。料金は日程・人数で変わります"
         else:
@@ -230,6 +277,8 @@ def prepare(slot: str, config: dict, offline: bool = False, at: datetime | None 
         card = facts.get("_card")
         if card and card.get("type") == "info":
             cards.render_info_card(card, footer, image_path)
+        elif card and card.get("type") == "tips":
+            cards.render_tips_card(card, footer, image_path)
         elif card and card.get("type") == "roundup":
             if result.get("card_title"):
                 card = {**card, "title": result["card_title"]}
@@ -244,7 +293,8 @@ def prepare(slot: str, config: dict, offline: bool = False, at: datetime | None 
         "id": draft_id, "slot": slot, "kind": kind, "created_at": at.isoformat(),
         "text": text, "image": image_rel, "replies": replies,
         "link_urls": re.findall(r"https?://\S+", "\n".join(replies)),
-        "topic": facts.get("topic"), "auto": not scfg.get("require_approval", False),
+        "topic": facts.get("topic"),
+        "auto": not (scfg.get("require_approval", False) or kind in scfg.get("require_approval_for", [])),
         "status": "pending",
     }
     DRAFTS_DIR.mkdir(parents=True, exist_ok=True)

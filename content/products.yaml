@@ -104,3 +104,21 @@ products:
     review_average: 4.52
     checked_at: 2026-12-03
     affiliate_url: https://a.r10.to/hPWJO0
+
+  # --- 年越し（季節ネタ。seasons.yaml の「年越し・お正月」で優先される） ---
+  - name: 信州の生そば 4人前（安曇野産本わさび・特製つゆ付き）
+    category: 年越しそば
+    price: 3620
+    price_from: true
+    review_count: 7195
+    review_average: 4.62
+    checked_at: 2026-12-04
+    affiliate_url: https://a.r10.to/h57eEb
+  - name: 信州安曇野 手打生そば（3人前から選べる・つゆ付き）
+    category: 年越しそば
+    price: 2999
+    price_from: true
+    review_count: 1352
+    review_average: 4.50
+    checked_at: 2026-12-04
+    affiliate_url: https://a.r10.to/hPsKwC

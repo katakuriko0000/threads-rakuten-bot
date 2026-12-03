@@ -136,6 +136,63 @@ def test_info_card_ending_soon_is_first():
     assert card["events"][0] == {**card["events"][0], "name": "楽天スーパーSALE", "status": "まもなく終了"}
 
 
+# ---------- お得ワザ・季節ネタ ----------
+def test_tips_expire_after_sale():
+    during = [t["title"] for t in sources.load_tips(JST, datetime(2026, 12, 5, tzinfo=JST))]
+    after = [t["title"] for t in sources.load_tips(JST, datetime(2026, 12, 12, tzinfo=JST))]
+    assert len(during) == 5
+    assert after == ["ふるさと納税はポイント対象外", "5と0のつく日"]  # 期限なしのものだけ残る
+
+
+def test_noon_rotates_question_and_tips(sandbox):
+    config = load_config()
+    kinds = {pipeline.prepare("noon", config, offline=True, at=datetime(2026, 12, d, 12, 23, tzinfo=JST))["kind"]
+             for d in (4, 5)}
+    assert kinds == {"question", "tips"}
+
+
+def test_tips_draft_needs_approval_and_has_card(sandbox):
+    config = load_config()
+    # tips になる日を探す
+    for d in range(4, 8):
+        draft = pipeline.prepare("noon", config, offline=True, at=datetime(2026, 12, d, 12, 23, tzinfo=JST))
+        if draft["kind"] == "tips":
+            break
+    assert draft["auto"] is False  # お得ワザは承認制
+    assert (sandbox / "public" / draft["image"]).exists()
+
+
+def test_question_stays_auto(sandbox):
+    config = load_config()
+    for d in range(4, 8):
+        draft = pipeline.prepare("noon", config, offline=True, at=datetime(2026, 12, d, 12, 23, tzinfo=JST))
+        if draft["kind"] == "question":
+            break
+    assert draft["auto"] is True and draft["image"] is None
+
+
+def test_out_of_season_category_is_excluded():
+    products = sources.load_products()
+    pool, season = sources.seasonal_pool(products, JST, datetime(2027, 1, 10, tzinfo=JST), rng=random.Random(0))
+    cats = {p["category"] for p in pool}
+    assert season is None
+    assert not cats & {"年越しそば", "大掃除", "ふるさと納税"}  # 季節が終わったカテゴリは出ない
+    assert {"お米", "トイレットペーパー"} <= cats
+
+
+def test_in_season_category_is_preferred():
+    products = sources.load_products()
+    at = datetime(2026, 12, 20, tzinfo=JST)
+
+    class Always:  # 7割の抽選を必ず当てる
+        def random(self):
+            return 0.0
+
+    pool, season = sources.seasonal_pool(products, JST, at, rng=Always())
+    assert season["name"] == "年越し・お正月"
+    assert {p["category"] for p in pool} == {"年越しそば"}
+
+
 # ---------- 楽天トラベル ----------
 def test_travel_deals_skip_expired():
     at = datetime(2026, 12, 29, 12, 0, tzinfo=JST)  # スーパーSALE 終了後

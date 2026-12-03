@@ -1,0 +1,106 @@
+# お得ワザ・豆知識（tips 投稿のネタ）。1件 = 1投稿。
+# 楽天の公式ページ（よくある質問・キャンペーン詳細）で確認した事実だけを書く。
+# AI は points に書いてあること以外を足さない。
+#
+# 項目:
+#   title       ネタの名前（AI への見出し）
+#   card        画像カード: label / title / subtitle / points[{head, body}]（最大4つ）/ cta
+#   source      確認した公式ページ（投稿には出さない。見直し用）
+#   link        リプ欄に付けるリンク（任意。付けると【PR】が付く）/ link_label
+#   valid_until この日時を過ぎたら使わない（キャンペーン期間限定の話など）
+#   checked_at  公式ページで確認した日
+tips:
+  - title: 楽天スーパーSALE 買いまわりの基本
+    card:
+      label: お得ワザ｜楽天スーパーSALE
+      title: 買いまわりの基本4つ
+      subtitle: 12/11(金)1:59までのポイントアップ
+      points:
+        - head: 1ショップの数え方
+          body: そのショップでの合計が1,000円（税込）以上で1ショップ
+        - head: 最大10倍
+          body: 買いまわったショップ数に応じて倍率アップ（10ショップで最大10倍）
+        - head: 上限
+          body: 獲得できる特典ポイントは7,000ポイントまで（期間限定ポイント）
+        - head: エントリー必須
+          body: 期間中にエントリーすれば、エントリー前の買い物も対象
+      cta: エントリーページはリプ欄から
+    source: https://event.rakuten.co.jp/campaign/supersale/
+    link: https://a.r10.to/hPQTOp
+    link_label: 買いまわりのエントリーはここから
+    valid_until: 2026-12-11 01:59
+    checked_at: 2026-12-04
+
+  - title: 買いまわりのよくある勘違い
+    card:
+      label: お得ワザ｜楽天スーパーSALE
+      title: 買いまわりの勘違い4つ
+      subtitle: 楽天のよくある質問で確認しました
+      points:
+        - head: 買う順番で損する？
+          body: しない。期間中の購入すべてに、最終的な倍率がかかる
+        - head: 同じショップで2回買ったら？
+          body: 合計1,000円以上で1ショップ。何回買っても1ショップのまま
+        - head: クーポンを使ったら？
+          body: 対象。ただしクーポン適用後が999円以下だと対象外
+        - head: ポイント払いは？
+          body: 1,000円（税込）以上の注文なら、ポイントで払っても対象
+      cta: ""
+    source: https://event.rakuten.co.jp/campaign/supersale/guide/
+    valid_until: 2026-12-11 01:59
+    checked_at: 2026-12-04
+
+  - title: 買いまわりのポイントはいつ入る？
+    card:
+      label: お得ワザ｜ポイントの受け取り
+      title: ポイントはいつ入る？
+      subtitle: 楽天スーパーSALEの買いまわりの場合
+      points:
+        - head: 通常ポイント（1倍分）
+          body: 購入日から20日後に付与
+        - head: 買いまわりの特典ポイント
+          body: キャンペーン終了の翌月15日ごろに付与
+        - head: 特典ポイントの期限
+          body: 期間限定ポイント。付与された月の翌月末まで
+        - head: 今回なら
+          body: 12/11終了 → 1月15日ごろ付与 → 2月末までに使う計算
+      cta: ""
+    source: https://event.rakuten.co.jp/campaign/supersale/guide/
+    valid_until: 2026-12-11 01:59
+    checked_at: 2026-12-04
+
+  - title: ふるさと納税はポイント対象外
+    card:
+      label: 知らないと損｜楽天ふるさと納税
+      title: ふるさと納税はポイント対象外
+      subtitle: 2025年10月1日からのルール
+      points:
+        - head: いまのルール
+          body: 楽天ふるさと納税の寄付は、原則として楽天ポイント付与の対象外
+        - head: 買いまわりは？
+          body: 寄付でショップ数を増やしてポイントアップ…は期待できない
+        - head: 5と0のつく日は？
+          body: 楽天ふるさと納税は、お買い物の通常ポイント進呈の対象外
+        - head: それでも12/31まで
+          body: 今年の控除に入れるなら、寄付は12/31までに
+      cta: ""
+    source: https://event.rakuten.co.jp/campaign/supersale/guide/ と https://event.rakuten.co.jp/card/pointday/ の注意書き
+    checked_at: 2026-12-04
+
+  - title: 5と0のつく日
+    card:
+      label: お得ワザ｜毎月6回
+      title: 5と0のつく日のしくみ
+      subtitle: 5日・10日・15日・20日・25日・30日
+      points:
+        - head: ポイント4倍
+          body: エントリーして楽天カードで買い物すると+3倍（通常分と合わせて4倍）
+        - head: 上限
+          body: 特典は1,000ポイントまで（期間限定ポイント）
+        - head: エントリーは毎回
+          body: 開催日ごとに必要。開催日以外はエントリーできない
+        - head: 当日ならOK
+          body: 開催日中にエントリーすれば、エントリー前の買い物も対象
+      cta: ""
+    source: https://event.rakuten.co.jp/card/pointday/
+    checked_at: 2026-12-04
