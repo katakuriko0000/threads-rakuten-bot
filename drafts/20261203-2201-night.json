@@ -15,7 +15,7 @@
   ],
   "topic": null,
   "auto": false,
-  "status": "published",
+  "status": "deleted",
   "published_at": "2026-12-03T22:0x+09:00（approve #5。投稿は成功したが記録の保存に失敗）",
-  "note": "media_id は記録できなかった。スレッズには投稿済み"
+  "note": "二重承認で投稿されたため、12/4 にスレッズから本文とリプ（リンク）を手動で削除した"
 }
