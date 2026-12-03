@@ -29,8 +29,12 @@ class ThreadsClient:
         except ValueError:
             data = {}
         if r.status_code >= 400 or "error" in data:
-            msg = data.get("error", {}).get("message") if isinstance(data.get("error"), dict) else r.text
-            raise ThreadsError(f"{method} {path} が失敗: {r.status_code} {msg}")
+            err = data.get("error") if isinstance(data.get("error"), dict) else {}
+            # 原因を調べやすいよう、Meta が返す詳しい項目も残す（トークンは含まれない）
+            detail = {k: err.get(k) for k in ("type", "code", "error_subcode", "error_user_title", "error_user_msg", "fbtrace_id")
+                      if err.get(k) not in (None, "")}
+            msg = err.get("message") or r.text
+            raise ThreadsError(f"{method} {path} が失敗: {r.status_code} {msg} {detail}")
         return data
 
     def create_container(self, media_type: str, text: str | None = None, image_url: str | None = None,
