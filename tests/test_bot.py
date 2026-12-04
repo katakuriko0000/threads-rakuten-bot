@@ -145,31 +145,35 @@ def test_tips_expire_after_sale():
     assert after == ["ふるさと納税はポイント対象外", "5と0のつく日"]  # 期限なしのものだけ残る
 
 
-def test_noon_rotates_question_and_tips(sandbox):
+def test_noon_is_question_every_day(sandbox):
     config = load_config()
     kinds = {pipeline.prepare("noon", config, offline=True, at=datetime(2026, 12, d, 12, 23, tzinfo=JST))["kind"]
-             for d in (4, 5)}
-    assert kinds == {"question", "tips"}
+             for d in (4, 5, 6)}
+    assert kinds == {"question"}
 
 
 def test_tips_draft_needs_approval_and_has_card(sandbox):
     config = load_config()
-    # tips になる日を探す
-    for d in range(4, 8):
-        draft = pipeline.prepare("noon", config, offline=True, at=datetime(2026, 12, d, 12, 23, tzinfo=JST))
-        if draft["kind"] == "tips":
-            break
+    draft = pipeline.prepare("tips", config, offline=True, at=datetime(2026, 12, 5, 12, 23, tzinfo=JST))
+    assert draft["kind"] == "tips"
     assert draft["auto"] is False  # お得ワザは承認制
     assert (sandbox / "public" / draft["image"]).exists()
 
 
 def test_question_stays_auto(sandbox):
     config = load_config()
-    for d in range(4, 8):
-        draft = pipeline.prepare("noon", config, offline=True, at=datetime(2026, 12, d, 12, 23, tzinfo=JST))
-        if draft["kind"] == "question":
-            break
+    draft = pipeline.prepare("noon", config, offline=True, at=datetime(2026, 12, 5, 12, 23, tzinfo=JST))
+    assert draft["kind"] == "question"
     assert draft["auto"] is True and draft["image"] is None
+
+
+def test_bullets_in_body_are_rejected():
+    rules = load_config()["rules"]
+    for text in ("チェックはこの3つ\n・エントリー\n・クーポン", "どれ派？\n①5kg\n②10kg", "手順\n1. エントリー"):
+        assert any("箇条書き" in p for p in writer.check_text(text, rules)), text
+    # 日程を1行ずつ並べる文字だけの投稿は箇条書きではない
+    ok = "楽天のイベント、メモしておいた📝\n\n12/4(木)20:00〜12/11(木)1:59　楽天スーパーSALE（開催中）\n\nどれで買う予定？"
+    assert not any("箇条書き" in p for p in writer.check_text(ok, rules, "info_text"))
 
 
 def test_out_of_season_category_is_excluded():

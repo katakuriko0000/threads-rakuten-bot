@@ -113,7 +113,8 @@ def info_card(events: list, at: datetime, has_links: bool) -> dict:
 
 def build_question(config: dict, at: datetime, rng=random) -> tuple[dict, list[dict], list[str]]:
     topics = sources.load_topics()
-    used = {h.get("topic") for h in read_jsonl(HISTORY)[-10:]}
+    # 毎日出すので、直近2週間ほど（4枠×14日）に使ったネタは避ける
+    used = {h.get("topic") for h in read_jsonl(HISTORY)[-56:]}
     fresh = [t for t in topics if t not in used] or topics
     return {"topic": rng.choice(fresh), "今日": fmt_dt(at)}, [], []
 

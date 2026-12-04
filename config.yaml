@@ -17,10 +17,10 @@ slots:
     # 画像ありの日と文字だけの日を交互にして、どちらが伸びるか比べる（週次レポートで「画像 あり/なし」に分かれる）
     text_only: alternate
   noon:
-    # 問いかけ と お得ワザ を1日おきに。お得ワザは文章の質を確かめるまで承認制
-    type: [question, tips]
+    # 毎日、読者に聞く投稿。フォロワー数をそろえても伸びが残った唯一の型（reports/threads-analysis-20261204.md）
+    # お得ワザは下の tips 枠を手動で動かしたときだけ作る
+    type: question
     require_approval: false
-    require_approval_for: [tips]
   night:
     type: roundup
     require_approval: true
