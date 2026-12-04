@@ -2,15 +2,14 @@
 name: post
 
 on:
-  # 【一時停止中 2026-12-04〜】スレッズAPIが「API access blocked」を返したため、定時実行を止めている。
-  # 再開するときは、下の schedule の行の先頭の「# 」を外す（手動実行 workflow_dispatch はそのまま使える）
-  # schedule:
-  #   # 毎時ちょうどは混んで遅れやすいので、分をずらしている
-  #   # GitHub の時刻は UTC。日本時間 = UTC + 9 時間（混雑時は数分〜数十分遅れることがある）
-  #   - cron: "37 22 * * *"   # 日本時間 7:37  → morning
-  #   - cron: "23 3 * * *"    # 日本時間 12:23 → noon
-  #   - cron: "7 12 * * *"    # 日本時間 21:07 → night
-  #   - cron: "7 10 * * *"    # 日本時間 19:07 → travel（楽天トラベル）
+  # 止めたいときは schedule の行の先頭に「# 」を付ける（手動実行 workflow_dispatch はそのまま使える）
+  schedule:
+    # 毎時ちょうどは混んで遅れやすいので、分をずらしている
+    # GitHub の時刻は UTC。日本時間 = UTC + 9 時間（混雑時は数分〜数十分遅れることがある）
+    - cron: "37 22 * * *"   # 日本時間 7:37  → morning
+    - cron: "23 3 * * *"    # 日本時間 12:23 → noon
+    - cron: "7 12 * * *"    # 日本時間 21:07 → night
+    - cron: "7 10 * * *"    # 日本時間 19:07 → travel（楽天トラベル）
   workflow_dispatch:
     inputs:
       slot:
