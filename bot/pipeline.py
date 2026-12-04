@@ -8,13 +8,16 @@ import re
 from datetime import datetime
 from pathlib import Path
 
-from . import cards, sources, writer
+from PIL import Image
+
+from . import cards, instagram, linkspage, sources, writer
 from .config import DATA_DIR, DRAFTS_DIR, PUBLIC_DIR, ROOT, now, tz
 from .threads import ThreadsClient
 
 WEEKDAYS = "月火水木金土日"
 HISTORY = DATA_DIR / "history.jsonl"
 INSIGHTS = DATA_DIR / "insights.json"
+LINKS_PAGE = ROOT / "docs" / "index.html"
 
 
 # ---------- 小物 ----------
@@ -234,6 +237,44 @@ def choose_kind(scfg: dict, at: datetime) -> list[str]:
     return kinds[start:] + kinds[:start]
 
 
+# ---------- 画像 ----------
+def render_card(card: dict | None, rows: list[dict], card_title: str | None, footer: str, image_path: Path) -> None:
+    if card and card.get("type") == "info":
+        cards.render_info_card(card, footer, image_path)
+    elif card and card.get("type") == "tips":
+        cards.render_tips_card(card, footer, image_path)
+    elif card and card.get("type") == "roundup":
+        cards.render_roundup_card(card, footer, image_path)
+    elif card:
+        cards.render_travel_card(card, footer + "。宿の写真は規約により掲載していません", image_path)
+    else:
+        cards.render_card(card_title or "楽天のお得まとめ", rows, footer, image_path)
+
+
+def instagram_variant(draft: dict, kind: str, card: dict | None, rows: list[dict], card_title: str | None,
+                      footer: str, config: dict) -> dict | None:
+    """インスタ用の画像（JPEG）とキャプションを作る。画像のない投稿は対象外"""
+    icfg = config.get("instagram", {})
+    if not icfg.get("enabled") or not draft.get("image") or kind not in icfg.get("kinds", []):
+        return None
+    # 画像の「リプ欄から」を「プロフィールのリンクから」に変える
+    if card and card.get("cta"):
+        card = {**card, "cta": instagram.to_instagram_text(card["cta"])}
+    png = PUBLIC_DIR / "ig" / f"{draft['id']}.png"
+    render_card(card, rows, card_title, footer, png)
+    jpg = png.with_suffix(".jpg")
+    with Image.open(png) as im:
+        im.convert("RGB").save(jpg, "JPEG", quality=92)  # インスタは JPEG のみ
+    png.unlink()
+    tags = icfg.get("hashtags", {})
+    return {
+        "image": jpg.relative_to(PUBLIC_DIR).as_posix(),
+        "caption": instagram.make_caption(draft["text"], bool(draft.get("replies")),
+                                          list(tags.get("common", [])) + list(tags.get(kind, []))),
+        "status": "pending",
+    }
+
+
 # ---------- 下書き ----------
 def prepare(slot: str, config: dict, offline: bool = False, at: datetime | None = None) -> dict:
     """投稿の下書き（本文・画像・リンク用リプ）を作って drafts/ に保存する"""
@@ -263,7 +304,7 @@ def prepare(slot: str, config: dict, offline: bool = False, at: datetime | None 
         text = writer.add_pr_label(text)
 
     draft_id = f"{at:%Y%m%d-%H%M}-{slot}"
-    image_rel = None
+    image_rel, card, footer = None, None, ""
     if rows or facts.get("_card"):
         if kind == "info":
             footer = "保存しておくと見返せます　※（予想）は楽天の発表前"
@@ -275,18 +316,9 @@ def prepare(slot: str, config: dict, offline: bool = False, at: datetime | None 
             footer = f"※価格は{facts.get('価格の確認日', '確認日')}時点。最新は商品ページで"
         image_path = PUBLIC_DIR / "cards" / f"{draft_id}.png"
         card = facts.get("_card")
-        if card and card.get("type") == "info":
-            cards.render_info_card(card, footer, image_path)
-        elif card and card.get("type") == "tips":
-            cards.render_tips_card(card, footer, image_path)
-        elif card and card.get("type") == "roundup":
-            if result.get("card_title"):
-                card = {**card, "title": result["card_title"]}
-            cards.render_roundup_card(card, footer, image_path)
-        elif card:
-            cards.render_travel_card(card, footer + "。宿の写真は規約により掲載していません", image_path)
-        else:
-            cards.render_card(result.get("card_title") or "楽天のお得まとめ", rows, footer, image_path)
+        if card and card.get("type") == "roundup" and result.get("card_title"):
+            card = {**card, "title": result["card_title"]}
+        render_card(card, rows, result.get("card_title"), footer, image_path)
         image_rel = image_path.relative_to(PUBLIC_DIR).as_posix()
 
     draft = {
@@ -297,6 +329,9 @@ def prepare(slot: str, config: dict, offline: bool = False, at: datetime | None 
         "auto": not (scfg.get("require_approval", False) or kind in scfg.get("require_approval_for", [])),
         "status": "pending",
     }
+    ig = instagram_variant(draft, kind, card, rows, result.get("card_title"), footer, config)
+    if ig:
+        draft["instagram"] = ig
     DRAFTS_DIR.mkdir(parents=True, exist_ok=True)
     (DRAFTS_DIR / f"{draft_id}.json").write_text(json.dumps(draft, ensure_ascii=False, indent=2), encoding="utf-8")
     return draft
@@ -307,6 +342,14 @@ def list_drafts(status: str = "pending") -> list[dict]:
     return [d for d in drafts if d.get("status") == status]
 
 
+def make_instagram_client(config: dict) -> instagram.InstagramClient | None:
+    token = os.environ.get("INSTAGRAM_ACCESS_TOKEN")
+    if not token:
+        return None
+    return instagram.InstagramClient(token, os.environ.get("INSTAGRAM_USER_ID") or "me",
+                                     config.get("instagram", {}).get("api_base", "https://graph.instagram.com/v27.0"))
+
+
 def make_client(config: dict) -> ThreadsClient:
     # Secrets を登録していないと空文字が渡るので、空なら "me" を使う
     return ThreadsClient(os.environ["THREADS_ACCESS_TOKEN"], os.environ.get("THREADS_USER_ID") or "me",
@@ -314,7 +357,8 @@ def make_client(config: dict) -> ThreadsClient:
 
 
 # ---------- 投稿 ----------
-def publish(draft_id: str, config: dict, client: ThreadsClient | None = None) -> dict:
+def publish(draft_id: str, config: dict, client: ThreadsClient | None = None,
+            ig_client: instagram.InstagramClient | None = None) -> dict:
     path = DRAFTS_DIR / f"{draft_id}.json"
     draft = json.loads(path.read_text(encoding="utf-8"))
     if draft["status"] != "pending":
@@ -332,7 +376,40 @@ def publish(draft_id: str, config: dict, client: ThreadsClient | None = None) ->
     path.write_text(json.dumps(draft, ensure_ascii=False, indent=2), encoding="utf-8")
     append_jsonl(HISTORY, {k: draft.get(k) for k in
                            ("id", "slot", "kind", "text", "topic", "link_urls", "media_id", "published_at")})
+
+    # インスタにも同じ内容を出す（失敗してもスレッズの投稿記録は残す）
+    if draft.get("instagram"):
+        publish_instagram(draft, config, ig_client)
+        path.write_text(json.dumps(draft, ensure_ascii=False, indent=2), encoding="utf-8")
+    if draft.get("link_urls"):
+        update_links_page(config)
     return draft
+
+
+def publish_instagram(draft: dict, config: dict, ig_client: instagram.InstagramClient | None = None) -> None:
+    ig = draft["instagram"]
+    ig_client = ig_client or make_instagram_client(config)
+    base = config.get("threads", {}).get("image_base_url", "").rstrip("/")
+    if ig_client is None or not base:
+        ig["status"] = "skipped"
+        print("インスタ: トークンか画像URLの設定がないので見送り")
+        return
+    try:
+        ig["media_id"] = ig_client.post_image(f"{base}/{ig['image']}", ig["caption"])
+        ig["status"] = "published"
+        print(f"インスタにも投稿しました: {ig['media_id']}")
+    except instagram.InstagramError as e:
+        ig["status"] = "failed"
+        ig["error"] = str(e)
+        print(f"インスタへの投稿が失敗（スレッズは投稿済み）: {e}")
+
+
+def update_links_page(config: dict) -> Path:
+    """投稿済みの下書きから、プロフィール用のリンク集ページを作り直す"""
+    drafts = sorted(list_drafts("published"), key=lambda d: d.get("published_at", ""), reverse=True)
+    base = config.get("threads", {}).get("image_base_url", "")
+    title = config.get("instagram", {}).get("links_page_title", "楽天お得情報のリンク集")
+    return linkspage.render(drafts, base, title, LINKS_PAGE)
 
 
 def publish_auto(config: dict, client: ThreadsClient | None = None) -> list[dict]:

@@ -53,3 +53,19 @@ jobs:
         run: |
           echo "::add-mask::${{ steps.refresh.outputs.token }}"
           gh secret set THREADS_ACCESS_TOKEN --body "${{ steps.refresh.outputs.token }}" --repo "${{ github.repository }}"
+
+      - name: インスタのトークンを延長
+        id: refresh_ig
+        if: ${{ env.HAS_PAT == 'true' }}
+        env:
+          INSTAGRAM_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_ACCESS_TOKEN }}
+        run: |
+          if [ -z "$INSTAGRAM_ACCESS_TOKEN" ]; then echo "インスタ未設定なので飛ばす"; exit 0; fi
+          python -m bot refresh-token --instagram
+      - name: インスタの新しいトークンを保存
+        if: ${{ steps.refresh_ig.outputs.token != '' }}
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT }}
+        run: |
+          echo "::add-mask::${{ steps.refresh_ig.outputs.token }}"
+          gh secret set INSTAGRAM_ACCESS_TOKEN --body "${{ steps.refresh_ig.outputs.token }}" --repo "${{ github.repository }}"

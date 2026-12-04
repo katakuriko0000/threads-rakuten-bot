@@ -24,7 +24,9 @@ def main(argv=None) -> int:
 
     sub.add_parser("drafts", help="承認待ちの下書きを一覧表示")
     sub.add_parser("insights", help="投稿の数字を集めて週次レポートを作る")
-    sub.add_parser("refresh-token", help="スレッズの長期トークンを延長して表示")
+    sp = sub.add_parser("refresh-token", help="長期トークンを延長する（既定はスレッズ）")
+    sp.add_argument("--instagram", action="store_true", help="インスタのトークンを延長する")
+    sub.add_parser("links-page", help="プロフィール用のリンク集ページ（docs/index.html）を作り直す")
     sp = sub.add_parser("check-rakuten", help="楽天APIの接続確認")
     sp.add_argument("--keyword", default="お米 5kg")
 
@@ -58,13 +60,18 @@ def main(argv=None) -> int:
     elif args.cmd == "insights":
         print(f"レポートを書きました: {pipeline.collect_insights(config)}")
     elif args.cmd == "refresh-token":
-        data = pipeline.make_client(config).refresh_token()
+        client = pipeline.make_instagram_client(config) if args.instagram else pipeline.make_client(config)
+        if client is None:
+            p.error("INSTAGRAM_ACCESS_TOKEN が設定されていません")
+        data = client.refresh_token()
         # トークンは画面に出さず、GitHub Actions の出力ファイルにだけ書く
         out = os.environ.get("GITHUB_OUTPUT")
         if out:
             with open(out, "a", encoding="utf-8") as f:
                 f.write(f"token={data['access_token']}\n")
         print(f"延長しました（有効期限: {data.get('expires_in')} 秒）")
+    elif args.cmd == "links-page":
+        print(f"リンク集を書きました: {pipeline.update_links_page(config)}")
     elif args.cmd == "check-rakuten":
         items = sources.rakuten_search(config["rakuten"], args.keyword, os.environ["RAKUTEN_APP_ID"],
                                        os.environ["RAKUTEN_ACCESS_KEY"], os.environ["RAKUTEN_AFFILIATE_ID"])

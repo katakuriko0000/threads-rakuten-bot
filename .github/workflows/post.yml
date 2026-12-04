@@ -78,10 +78,12 @@ jobs:
         env:
           THREADS_ACCESS_TOKEN: ${{ secrets.THREADS_ACCESS_TOKEN }}
           THREADS_USER_ID: ${{ secrets.THREADS_USER_ID }}
+          INSTAGRAM_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_ACCESS_TOKEN }}
+          INSTAGRAM_USER_ID: ${{ secrets.INSTAGRAM_USER_ID }}
         run: python -m bot publish --auto
 
       - name: 投稿記録を保存
         if: always()
         run: |
-          git add drafts data
+          git add drafts data docs
           git diff --cached --quiet || (git commit -m "投稿記録を更新" && git pull --rebase -q && git push)

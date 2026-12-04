@@ -43,6 +43,20 @@ threads:
   # 例: https://raw.githubusercontent.com/<GitHubユーザー名>/<リポジトリ名>/main/public
   image_base_url: "https://raw.githubusercontent.com/katakuriko0000/threads-rakuten-bot/main/public"
 
+# インスタグラム（画像付きの投稿を、スレッズに出すときに一緒に投稿する）
+#   Secrets に INSTAGRAM_ACCESS_TOKEN（と INSTAGRAM_USER_ID）を登録してから enabled: true に
+instagram:
+  enabled: false
+  api_base: https://graph.instagram.com/v27.0
+  kinds: [info, roundup, travel, tips]   # 画像のある種類だけ。question は画像がないので対象外
+  links_page_title: 楽天お得情報のリンク集
+  hashtags:
+    common: [楽天, 楽天お得情報, 楽天ポイント, お得情報, 節約]
+    info: [楽天スーパーセール, 楽天お買い物マラソン, ポイ活]
+    roundup: [楽天市場, 楽天購入品, 楽天ふるさと納税]
+    travel: [楽天トラベル, 国内旅行, ホテル, 旅行好きな人と繋がりたい]
+    tips: [ポイ活, 楽天ポイ活, 節約術]
+
 # 楽天ウェブサービスAPI（管理画面の復旧後、キーが取れたら enabled: true に）
 rakuten:
   enabled: false

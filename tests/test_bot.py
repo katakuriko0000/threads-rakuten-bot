@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from PIL import Image
 
-from bot import pipeline, sources, writer
+from bot import instagram, linkspage, pipeline, sources, writer
 from bot.config import load_config
 from bot.threads import ThreadsClient, ThreadsError
 
@@ -21,6 +21,7 @@ def sandbox(tmp_path, monkeypatch):
     monkeypatch.setattr(pipeline, "PUBLIC_DIR", tmp_path / "public")
     monkeypatch.setattr(pipeline, "HISTORY", tmp_path / "data" / "history.jsonl")
     monkeypatch.setattr(pipeline, "INSIGHTS", tmp_path / "data" / "insights.json")
+    monkeypatch.setattr(pipeline, "LINKS_PAGE", tmp_path / "docs" / "index.html")
     return tmp_path
 
 
@@ -304,3 +305,105 @@ def test_threads_error_is_raised():
 
     with pytest.raises(ThreadsError, match="Invalid OAuth"):
         ThreadsClient("x", session=Bad()).post_text("hi")
+
+
+# ---------- インスタ ----------
+class FakeIgSession:
+    def __init__(self, fail=False):
+        self.calls = []
+        self.fail = fail
+
+    def request(self, method, url, params, timeout):
+        self.calls.append((method, url, dict(params)))
+        if self.fail:
+            return FakeResponse({"error": {"message": "Application request limit reached", "code": 4}}, 400)
+        if url.endswith("/media"):
+            return FakeResponse({"id": "igc1"})
+        if url.endswith("/media_publish"):
+            return FakeResponse({"id": f"igm-{params['creation_id']}"})
+        if params.get("fields") == "status_code":
+            return FakeResponse({"status_code": "FINISHED"})
+        return FakeResponse({"error": {"message": "unknown"}}, 400)
+
+
+def test_instagram_caption():
+    text = "【PR】\nお米まとめ\nリンクはリプ欄から https://a.r10.to/x"
+    cap = instagram.make_caption(text, True, ["楽天", "#お得"])
+    assert cap.startswith("【PR】") and cap.count("【PR】") == 1
+    assert "リプ欄" not in cap and "プロフィールのリンク集から" in cap
+    assert "https://" not in cap  # インスタではリンクを押せないので消す
+    assert cap.endswith("#楽天 #お得")
+    assert instagram.make_caption("問いかけ", False, []) == "問いかけ"
+
+
+def _roundup_config(monkeypatch):
+    products = [{"name": f"商品{i}", "price": 1000, "affiliate_url": f"https://a.r10.to/x{i}"} for i in range(3)]
+    monkeypatch.setattr(sources, "load_products", lambda: products)
+    config = load_config()
+    config["threads"]["image_base_url"] = "https://example.com/public"
+    config["instagram"]["enabled"] = True
+    return config
+
+
+def test_prepare_makes_instagram_jpeg(sandbox, monkeypatch):
+    config = _roundup_config(monkeypatch)
+    d = pipeline.prepare("night", config, offline=True, at=datetime(2026, 12, 3, 21, tzinfo=JST))
+    ig = d["instagram"]
+    assert ig["image"].endswith(".jpg") and ig["status"] == "pending"
+    with Image.open(sandbox / "public" / ig["image"]) as im:
+        assert im.format == "JPEG" and im.size == (1080, 1350)  # 4:5 はインスタの範囲内
+    assert "#楽天" in ig["caption"] and "【PR】" in ig["caption"]
+
+
+def test_question_has_no_instagram(sandbox, monkeypatch):
+    config = load_config()
+    config["instagram"]["enabled"] = True
+    d = pipeline.prepare("noon", config, offline=True, at=datetime(2026, 12, 4, 12, tzinfo=JST))
+    if d["kind"] == "question":
+        assert "instagram" not in d
+
+
+def test_instagram_disabled_by_default(sandbox, monkeypatch):
+    config = _roundup_config(monkeypatch)
+    config["instagram"]["enabled"] = False
+    d = pipeline.prepare("night", config, offline=True, at=datetime(2026, 12, 3, 21, tzinfo=JST))
+    assert "instagram" not in d
+
+
+def test_publish_also_posts_to_instagram_and_links_page(sandbox, monkeypatch):
+    config = _roundup_config(monkeypatch)
+    d = pipeline.prepare("night", config, offline=True, at=datetime(2026, 12, 3, 21, tzinfo=JST))
+    ig_fake = FakeIgSession()
+    ig_client = instagram.InstagramClient("IGTOKEN", session=ig_fake, sleep=lambda s: None)
+    done = pipeline.publish(d["id"], config, ThreadsClient("T", session=FakeSession(), sleep=lambda s: None), ig_client)
+
+    create = [c for c in ig_fake.calls if c[1].endswith("/media")][0]
+    assert create[2]["image_url"] == f"https://example.com/public/{d['instagram']['image']}"
+    assert done["instagram"]["status"] == "published" and done["instagram"]["media_id"] == "igm-igc1"
+    page = (sandbox / "docs" / "index.html").read_text(encoding="utf-8")
+    assert "https://a.r10.to/x0" in page and "【PR】" in page and 'rel="sponsored' in page
+
+
+def test_instagram_failure_keeps_threads_record(sandbox, monkeypatch):
+    config = _roundup_config(monkeypatch)
+    d = pipeline.prepare("night", config, offline=True, at=datetime(2026, 12, 3, 21, tzinfo=JST))
+    ig_client = instagram.InstagramClient("IGTOKEN", session=FakeIgSession(fail=True), sleep=lambda s: None)
+    done = pipeline.publish(d["id"], config, ThreadsClient("T", session=FakeSession(), sleep=lambda s: None), ig_client)
+    assert done["status"] == "published" and done["instagram"]["status"] == "failed"
+    assert "request limit" in done["instagram"]["error"]
+    assert pipeline.read_jsonl(pipeline.HISTORY)[0]["media_id"] == done["media_id"]
+
+
+def test_instagram_skipped_without_token(sandbox, monkeypatch):
+    monkeypatch.delenv("INSTAGRAM_ACCESS_TOKEN", raising=False)
+    config = _roundup_config(monkeypatch)
+    d = pipeline.prepare("night", config, offline=True, at=datetime(2026, 12, 3, 21, tzinfo=JST))
+    done = pipeline.publish(d["id"], config, ThreadsClient("T", session=FakeSession(), sleep=lambda s: None))
+    assert done["instagram"]["status"] == "skipped"
+
+
+def test_extract_links():
+    replies = ["▼楽天スーパーSALE\nhttps://a.r10.to/a\n\n▼ふるさと納税\nhttps://a.r10.to/b\n\n※楽天アフィリエイトのリンクです",
+               "①お米 5kg\nhttps://a.r10.to/c"]
+    assert linkspage.extract_links(replies) == [
+        ("楽天スーパーSALE", "https://a.r10.to/a"), ("ふるさと納税", "https://a.r10.to/b"), ("①お米 5kg", "https://a.r10.to/c")]
