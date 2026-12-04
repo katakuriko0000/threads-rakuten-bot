@@ -84,9 +84,9 @@ def test_registered_products_have_valid_links():
 # ---------- 下書き作成 ----------
 def test_prepare_info_makes_card_and_link_reply(sandbox):
     config = load_config()
-    at = datetime(2026, 12, 3, 7, 30, tzinfo=JST)
+    at = datetime(2026, 12, 4, 7, 30, tzinfo=JST)  # 年の338日目（偶数）→ 画像ありの日
     d = pipeline.prepare("morning", config, offline=True, at=at)
-    assert d["kind"] == "info" and d["auto"] is True
+    assert d["kind"] == "info" and d["auto"] is True and d["variant"] == "image"
     img = Image.open(sandbox / "public" / d["image"])
     assert img.size == (1080, 1350)
     # リンクのあるイベントはリプ欄に付き、本文には【PR】が付く
@@ -407,3 +407,47 @@ def test_extract_links():
                "①お米 5kg\nhttps://a.r10.to/c"]
     assert linkspage.extract_links(replies) == [
         ("楽天スーパーSALE", "https://a.r10.to/a"), ("ふるさと納税", "https://a.r10.to/b"), ("①お米 5kg", "https://a.r10.to/c")]
+
+
+# ---------- 明細・メモ風の画像と短い本文 ----------
+def test_morning_text_only_day_lists_events(sandbox):
+    """奇数日は画像なしで、日程を1行ずつ並べた文字だけの投稿になる"""
+    d = pipeline.prepare("morning", load_config(), offline=True, at=datetime(2026, 12, 3, 7, 30, tzinfo=JST))
+    assert d["variant"] == "text" and d["image"] is None
+    assert "楽天スーパーSALE" in d["text"] and "（予想）" in d["text"]
+    assert d["replies"] and d["text"].startswith("【PR】")  # リンクはリプ欄のまま
+
+
+def test_variant_is_recorded_in_history(sandbox, monkeypatch):
+    config = load_config()
+    d = pipeline.prepare("morning", config, offline=True, at=datetime(2026, 12, 3, 7, 30, tzinfo=JST))
+    pipeline.publish(d["id"], config, ThreadsClient("T", session=FakeSession(), sleep=lambda s: None))
+    assert pipeline.read_jsonl(pipeline.HISTORY)[0]["variant"] == "text"
+
+
+def test_body_length_rule():
+    rules = load_config()["rules"]
+    assert writer.check_text("【PR】\n" + "あ" * 140, rules, "roundup") == []
+    assert writer.check_text("あ" * 200, rules, "roundup")  # 長すぎる
+    assert writer.check_text("あ" * 300, rules, "info_text") == []  # 日程を並べる投稿は長くてよい
+    assert writer.check_text("あ" * 200, rules) == []  # 種類を指定しなければ全体の上限だけ
+
+
+def test_offline_texts_are_short(sandbox, monkeypatch):
+    config = load_config()
+    rules = config["rules"]
+    for slot, at in (("travel", datetime(2026, 12, 4, 19, tzinfo=JST)), ("night", datetime(2026, 12, 4, 21, tzinfo=JST)),
+                     ("tips", datetime(2026, 12, 4, 12, tzinfo=JST)), ("morning", datetime(2026, 12, 4, 7, tzinfo=JST))):
+        d = pipeline.prepare(slot, config, offline=True, at=at)
+        assert len(d["text"].replace("【PR】", "").strip()) <= rules["body_max_chars"], slot
+
+
+@pytest.mark.parametrize("style", ["memo", "banner"])
+def test_card_styles_render(sandbox, style):
+    config = load_config()
+    config["cards"]["style"] = style
+    d = pipeline.prepare("travel", config, offline=True, at=datetime(2026, 12, 4, 19, tzinfo=JST))
+    with Image.open(sandbox / "public" / d["image"]) as im:
+        assert im.size == (1080, 1350)
+        # メモ風は白い背景
+        assert (im.convert("RGB").getpixel((5, 5)) == (255, 255, 255)) == (style == "memo")

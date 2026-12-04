@@ -10,7 +10,9 @@ SYSTEM_PROMPT = """\
 
 # 伸びる投稿の型（実際のスレッズの分析から）
 - 1行目で手を止めさせる。感情や意外さから入る（例:「え、まだエントリーしてない？」「知らないと損するやつ」）。値段やスペックから書き始めない
-- 1文を短く、改行を多めに。全体は短めにする
+- 本文は2〜4行。【PR】を除いて120文字くらいまで（伸びている投稿は1〜3行が多い）
+- 数字・条件・商品名の一覧は画像カードとリプ欄にあるので、本文では繰り返さない
+- 話し言葉で、見つけた人の驚きや「メモしておいた」感覚で書く（体験談にはしない）
 - 最後は読者が答えやすい問いかけで締める（「みんなは何にした？」など）
 - 絵文字は1〜3個まで
 
@@ -24,23 +26,30 @@ SYSTEM_PROMPT = """\
 """
 
 KIND_INSTRUCTIONS = {
-    "info": "画像カードに日程をまとめてあるので、本文は「保存しておくと便利」と思わせる紹介にする。日程を全部本文に並べる必要はない。開催中や終了間近のものがあれば、それを優先して触れる。",
+    "info": "画像カードに日程をまとめてあるので、本文は日程を並べない。開催中や終了間近のものがあれば1つだけ触れ、「保存しておくと便利」と思わせる。",
+    "info_text": (
+        "今日は画像なしの文字だけで、楽天のイベント日程をメモ風に並べる（スレッズで一番伸びた形）。"
+        "1行目は短い一言（例:「危な…！12月の楽天、メモしておいた」）。そのあと1イベント1行で「日程　イベント名」を並べる"
+        "（例:「〜12/11(金)1:59　楽天スーパーSALE」）。開催中・まもなく終了は行末に（開催中）などと付け、確定していないものは"
+        "（予想）と書く。日程は事実の start / end をそのまま使う。最後に短い一言か問いかけで締める。"
+    ),
     "question": "読者が思わずコメントしたくなる問いかけ投稿にする。宣伝はしない。選択肢（①②③）を出すと答えやすい。",
-    "roundup": "『季節』があれば、その時期の話題（大掃除・年越しなど）から自然に入る。画像カードに商品をまとめてある。本文では「どういう人に向いているか」「比べるポイント」を事実だけで書く。リンクはリプ欄にあると最後に一言添える。価格は「価格の確認日」時点のもので、変わることがある点も短く触れる。",
+    "roundup": "『季節』があれば、その時期の話題（大掃除・年越しなど）から自然に入る。画像カードに商品をまとめてある。商品名・価格・レビューは画像にあるので本文では並べない。本文は「比べるポイント」か「どういう人向けか」を1つだけ、事実の範囲で書き、リンクはリプ欄にあると一言添える。",
 }
 
 KIND_INSTRUCTIONS["travel"] = (
     "楽天トラベルのお得情報を紹介する。予約前の人が「知りたい」と思う情報（割引率、クーポン、期限、条件）を整理する立場で書く。"
     "1行目は驚きや『知らないと損』で始める（例:「え、楽天トラベルでこれ半額以下？」）。誇張はせず、事実にある数字だけを使う。"
-    "料金を書くときは、必ず人数（◯名利用時の1人あたりなど）と食事の条件と『日程で変わる』を同じ投稿の中に書く（楽天トラベルの規約）。"
+    "料金と条件（人数・食事・日程で変わる）は画像カードに書いてあるので、本文には料金を書かない。"
+    "どうしても料金を書くなら、人数（◯名利用時の1人あたりなど）と食事の条件と『日程で変わる』を必ず添える（楽天トラベルの規約）。"
     "場所・距離・アクセス（『徒歩圏』『駅近』『目の前』など）は、事実に書いてある言葉だけを使い、自分で言い換えたり足したりしない。"
-    "『必ず書く条件』はすべて本文に入れる。最後は『口コミと料金をチェックしてみて』のように、リプ欄のリンクで確認したくなる一言と、"
+    "最後は『空いてる日はリプ欄から』のように、リプ欄のリンクで確認したくなる一言と、"
     "『年末年始どこ行く？』のような問いかけで締める。泊まった・行った体験は書かない。"
 )
 
 KIND_INSTRUCTIONS["tips"] = (
     "楽天で得するための豆知識を紹介する。画像カードに要点をまとめてあるので、本文では『知らないと損する』と思わせる1行目と、"
-    "いちばん大事な1〜2点だけを書き、『保存しておくと便利』と添える。内容は事実にあることだけ。言い換えで意味を変えない"
+    "いちばん大事な1点だけを書き、『保存しておくと便利』と添える。内容は事実にあることだけ。言い換えで意味を変えない"
     "（例: 『原則として対象外』を『絶対に対象外』にしない）。数字・期限・上限は事実の通りに書く。商品の宣伝はしない。"
     "最後は『みんなは知ってた？』のような問いかけで締める。"
 )
@@ -60,12 +69,24 @@ class RuleViolation(ValueError):
     pass
 
 
-def check_text(text: str, rules: dict) -> list[str]:
+def body_limit(kind: str, rules: dict) -> int:
+    """本文の目安の上限（【PR】を除く）。日程を並べる文字だけの投稿は長めにしてよい"""
+    if kind == "info_text":
+        return int(rules.get("body_max_chars_list", 400))
+    return int(rules.get("body_max_chars", 150))
+
+
+def check_text(text: str, rules: dict, kind: str | None = None) -> list[str]:
     """投稿文のルール違反を列挙する（空なら OK）"""
     problems = []
     max_chars = int(rules.get("max_chars", 450))
     if len(text) > max_chars:
         problems.append(f"{max_chars}文字を超えている（{len(text)}文字）")
+    if kind:
+        body = text.replace("【PR】", "").strip()
+        limit = body_limit(kind, rules)
+        if len(body) > limit:
+            problems.append(f"本文が長い（{len(body)}文字）。{limit}文字以内、2〜4行に短くする")
     if re.search(r"https?://|a\.r10\.to|room\.rakuten", text):
         problems.append("本文に URL が入っている")
     for phrase in rules.get("banned_phrases", []):
@@ -139,7 +160,7 @@ def write_with_claude(kind: str, facts: dict, config: dict, examples: list[str] 
             continue
         raw = next(b.text for b in response.content if b.type == "text")
         result = json.loads(raw)
-        feedback = check_text(result["text"], rules)
+        feedback = check_text(result["text"], rules, kind)
         if kind == "travel":
             feedback += check_travel_text(result["text"])
         if not feedback:
@@ -160,13 +181,20 @@ def write_offline(kind: str, facts: dict) -> dict:
     if kind == "tips":
         first = (facts.get("内容") or [{}])[0]
         return {
-            "text": f"これ、知らないと損かも。\n\n{facts.get('見出し', '')}\n・{first.get('head', '')}：{first.get('body', '')}\n\n画像にまとめたので保存しておくと便利📌\nみんなは知ってた？",
+            "text": f"これ、知らないと損かも。\n\n{facts.get('見出し', '')}\n・{first.get('head', '')}\n\n画像にまとめたので保存しておくと便利📌\nみんなは知ってた？",
             "card_title": facts.get("見出し", "")[:16],
         }
+    if kind == "info_text":
+        lines = []
+        for e in facts.get("events", []):
+            tag = "" if e.get("確定", True) else "（予想）"
+            if e.get("status") in ("開催中", "まもなく終了"):
+                tag += f"（{e['status']}）"
+            lines.append(f"{e['start']}〜{e['end']}　{e['name']}{tag}")
+        return {"text": "楽天のイベント、メモしておいた📝\n\n" + "\n".join(lines) + "\n\nどれで買う予定？", "card_title": ""}
     if kind == "travel":
-        cond = "\n".join(f"・{c}" for c in facts.get("必ず書く条件", []))
         return {
-            "text": f"え、これ知ってた？\n\n{facts.get('title', '')}\n\n{cond}\n\n詳しい条件と口コミはリプ欄から👇\n冬休み、どこ行く？",
+            "text": f"え、これ知ってた？\n\n{facts.get('title', '')}\n\n条件と口コミは画像とリプ欄に👇\n冬休み、どこ行く？",
             "card_title": facts.get("title", "")[:16],
         }
     return {

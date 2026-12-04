@@ -10,7 +10,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from . import cards, instagram, linkspage, sources, writer
+from . import cards, instagram, linkspage, memo_cards, sources, writer
 from .config import DATA_DIR, DRAFTS_DIR, PUBLIC_DIR, ROOT, now, tz
 from .threads import ThreadsClient
 
@@ -238,15 +238,18 @@ def choose_kind(scfg: dict, at: datetime) -> list[str]:
 
 
 # ---------- 画像 ----------
-def render_card(card: dict | None, rows: list[dict], card_title: str | None, footer: str, image_path: Path) -> None:
+def render_card(card: dict | None, rows: list[dict], card_title: str | None, footer: str, image_path: Path,
+                style: str = "memo") -> None:
+    """画像カードを描く。style: memo（明細・メモ風。既定）/ banner（紺地のバナー風。以前のデザイン）"""
+    mod = memo_cards if style == "memo" else cards
     if card and card.get("type") == "info":
-        cards.render_info_card(card, footer, image_path)
+        mod.render_info_card(card, footer, image_path)
     elif card and card.get("type") == "tips":
-        cards.render_tips_card(card, footer, image_path)
+        mod.render_tips_card(card, footer, image_path)
     elif card and card.get("type") == "roundup":
-        cards.render_roundup_card(card, footer, image_path)
+        mod.render_roundup_card(card, footer, image_path)
     elif card:
-        cards.render_travel_card(card, footer + "。宿の写真は規約により掲載していません", image_path)
+        mod.render_travel_card(card, footer + "。宿の写真は規約により掲載していません", image_path)
     else:
         cards.render_card(card_title or "楽天のお得まとめ", rows, footer, image_path)
 
@@ -261,7 +264,7 @@ def instagram_variant(draft: dict, kind: str, card: dict | None, rows: list[dict
     if card and card.get("cta"):
         card = {**card, "cta": instagram.to_instagram_text(card["cta"])}
     png = PUBLIC_DIR / "ig" / f"{draft['id']}.png"
-    render_card(card, rows, card_title, footer, png)
+    render_card(card, rows, card_title, footer, png, config.get("cards", {}).get("style", "memo"))
     jpg = png.with_suffix(".jpg")
     with Image.open(png) as im:
         im.convert("RGB").save(jpg, "JPEG", quality=92)  # インスタは JPEG のみ
@@ -290,12 +293,20 @@ def prepare(slot: str, config: dict, offline: bool = False, at: datetime | None 
     else:
         raise last_error
 
+    # 朝の日程は、画像ありと文字だけを日替わりで出して比べる（text_only: alternate）
+    variant = "image"
+    if kind == "info" and scfg.get("text_only") == "alternate" and at.timetuple().tm_yday % 2 == 1:
+        variant = "text"
+        facts.pop("_card", None)
+        rows = []
+    write_kind = "info_text" if variant == "text" else kind
+
     if offline:
-        result = writer.write_offline(kind, facts)
+        result = writer.write_offline(write_kind, facts)
     else:
-        result = writer.write_with_claude(kind, facts, config, examples=best_examples(kind))
+        result = writer.write_with_claude(write_kind, facts, config, examples=best_examples(kind))
     text = result["text"]
-    problems = writer.check_text(text, config.get("rules", {}))
+    problems = writer.check_text(text, config.get("rules", {}), write_kind)
     if kind == "travel":
         problems += writer.check_travel_text(text)
     if problems:
@@ -318,7 +329,7 @@ def prepare(slot: str, config: dict, offline: bool = False, at: datetime | None 
         card = facts.get("_card")
         if card and card.get("type") == "roundup" and result.get("card_title"):
             card = {**card, "title": result["card_title"]}
-        render_card(card, rows, result.get("card_title"), footer, image_path)
+        render_card(card, rows, result.get("card_title"), footer, image_path, config.get("cards", {}).get("style", "memo"))
         image_rel = image_path.relative_to(PUBLIC_DIR).as_posix()
 
     draft = {
@@ -328,6 +339,7 @@ def prepare(slot: str, config: dict, offline: bool = False, at: datetime | None 
         "topic": facts.get("topic"),
         "auto": not (scfg.get("require_approval", False) or kind in scfg.get("require_approval_for", [])),
         "status": "pending",
+        "variant": "image" if image_rel else "text",
     }
     ig = instagram_variant(draft, kind, card, rows, result.get("card_title"), footer, config)
     if ig:
@@ -375,7 +387,7 @@ def publish(draft_id: str, config: dict, client: ThreadsClient | None = None,
     draft.update(status="published", media_id=media_id, reply_ids=reply_ids, published_at=now(config).isoformat())
     path.write_text(json.dumps(draft, ensure_ascii=False, indent=2), encoding="utf-8")
     append_jsonl(HISTORY, {k: draft.get(k) for k in
-                           ("id", "slot", "kind", "text", "topic", "link_urls", "media_id", "published_at")})
+                           ("id", "slot", "kind", "variant", "text", "topic", "link_urls", "media_id", "published_at")})
 
     # インスタにも同じ内容を出す（失敗してもスレッズの投稿記録は残す）
     if draft.get("instagram"):
@@ -430,15 +442,17 @@ def collect_insights(config: dict, client: ThreadsClient | None = None, report_d
     INSIGHTS.write_text(json.dumps(metrics, ensure_ascii=False, indent=2), encoding="utf-8")
 
     lines = [f"# 週次レポート {now(config):%Y-%m-%d}", "", "## 種類・時間帯ごとの平均", "",
-             "| 枠 | 種類 | 投稿数 | 表示 | いいね | リプ |", "|---|---|---|---|---|---|"]
+             "| 枠 | 種類 | 画像 | 投稿数 | 表示 | いいね | リプ |", "|---|---|---|---|---|---|---|"]
     groups: dict[tuple, list[dict]] = {}
     for h in history:
         m = metrics.get(h.get("media_id") or "")
         if m:
-            groups.setdefault((h["slot"], h["kind"]), []).append(m)
-    for (slot, kind), ms in sorted(groups.items()):
+            groups.setdefault((h["slot"], h["kind"], h.get("variant") or "-"), []).append(m)
+    label = {"image": "あり", "text": "なし", "-": "-"}
+    for (slot, kind, variant), ms in sorted(groups.items()):
         avg = lambda k: sum(m.get(k, 0) for m in ms) / len(ms)  # noqa: E731
-        lines.append(f"| {slot} | {kind} | {len(ms)} | {avg('views'):.0f} | {avg('likes'):.1f} | {avg('replies'):.1f} |")
+        lines.append(f"| {slot} | {kind} | {label.get(variant, variant)} | {len(ms)} | {avg('views'):.0f} | "
+                     f"{avg('likes'):.1f} | {avg('replies'):.1f} |")
     top = sorted((h for h in history if h.get("media_id") in metrics),
                  key=lambda h: metrics[h["media_id"]].get("likes", 0), reverse=True)[:5]
     lines += ["", "## いいねが多かった投稿 TOP5", ""]

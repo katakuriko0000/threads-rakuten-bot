@@ -14,6 +14,8 @@ slots:
   morning:
     type: info
     require_approval: false
+    # 画像ありの日と文字だけの日を交互にして、どちらが伸びるか比べる（週次レポートで「画像 あり/なし」に分かれる）
+    text_only: alternate
   noon:
     # 問いかけ と お得ワザ を1日おきに。お得ワザは文章の質を確かめるまで承認制
     type: [question, tips]
@@ -30,6 +32,12 @@ slots:
     # 手動で動かすとき用（定時実行はなし）。お得ワザの下書きを1つ作る
     type: tips
     require_approval: true
+
+# 画像カードの見た目
+#   memo   … 明細・メモ風（白い背景・標準ゴシック・赤い大きな価格）。伸びている投稿の分析から（既定）
+#   banner … 紺地のバナー風（以前のデザイン）
+cards:
+  style: memo
 
 # 投稿文を書く AI（Claude API）
 claude:
@@ -71,6 +79,8 @@ rakuten:
 # 投稿文のチェック
 rules:
   max_chars: 450            # スレッズの上限は500字。【PR】表記の分を残す
+  body_max_chars: 150       # 本文の目安（【PR】を除く）。伸びている投稿は1〜3行が多い
+  body_max_chars_list: 400  # 文字だけで日程を並べる朝の投稿の上限
   # 体験談に見える表現は禁止（使っていない商品を「使った」と書かないため）
   banned_phrases:
     - 使ってみた
