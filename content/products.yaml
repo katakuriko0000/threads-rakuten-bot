@@ -71,13 +71,14 @@ products:
     affiliate_url: https://a.r10.to/hgXBqR
 
   # --- 大掃除（2026-12-03 の売れ筋分析から追加） ---
-  - name: カビ取りジェル プロ仕様 100g（浴室・水まわり用）
-    category: 大掃除
-    price: 2090   # 通常価格。12/4 19:59 までの予約特価（1,672円）は使わない
-    review_count: 3196
-    review_average: 4.52
-    checked_at: 2026-12-03
-    affiliate_url: https://a.r10.to/hF6ctr
+  # 12/4 20:30 に確認したら売り切れ（入荷しては完売をくり返す商品）。再入荷を確かめてから戻す
+  # - name: カビ取りジェル プロ仕様 100g（浴室・水まわり用）
+  #   category: 大掃除
+  #   price: 2090   # 通常価格。12/4 19:59 までの予約特価（1,672円）は使わない
+  #   review_count: 3196
+  #   review_average: 4.52
+  #   checked_at: 2026-12-03
+  #   affiliate_url: https://a.r10.to/hF6ctr
   - name: お風呂の排水口ヘアキャッチャー（ゴミ受けカバー）
     category: 大掃除
     price: 1040
