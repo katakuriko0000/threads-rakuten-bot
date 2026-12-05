@@ -295,6 +295,97 @@ def test_publish_posts_main_then_link_reply(sandbox, monkeypatch):
         pipeline.publish(d["id"], config, client)
 
 
+MEDIA_NOT_FOUND = {"error": {"message": "The requested resource does not exist", "type": "OAuthException",
+                             "code": 24, "error_subcode": 4279009, "error_user_title": "Media Not Found"}}
+
+
+class FlakyPublishSession(FakeSession):
+    """公開を最初の何回か「Media Not Found」で断る（12/5 昼に実際に起きた失敗）"""
+
+    def __init__(self, fail_times=1):
+        super().__init__()
+        self.fail_left = fail_times
+
+    def request(self, method, url, params, timeout):
+        if url.endswith("/threads_publish") and self.fail_left > 0:
+            self.calls.append((method, url, dict(params)))
+            self.fail_left -= 1
+            return FakeResponse(MEDIA_NOT_FOUND, 400)
+        return super().request(method, url, params, timeout)
+
+
+def test_publish_retries_when_media_not_found():
+    waits = []
+    client = ThreadsClient("T", session=FlakyPublishSession(fail_times=2), sleep=waits.append)
+    assert client.post_text("こんにちは") == "m-c1"
+    assert waits[-2:] == [10, 20]  # 10秒、20秒と待ってやり直した
+
+
+def test_publish_gives_up_after_retries():
+    client = ThreadsClient("T", session=FlakyPublishSession(fail_times=9), sleep=lambda s: None)
+    with pytest.raises(ThreadsError, match="Media Not Found"):
+        client.post_text("こんにちは")
+
+
+def test_other_publish_errors_are_not_retried():
+    class Bad(FakeSession):
+        def request(self, method, url, params, timeout):
+            if url.endswith("/threads_publish"):
+                return FakeResponse({"error": {"message": "Invalid OAuth access token"}}, 401)
+            return super().request(method, url, params, timeout)
+
+    waits = []
+    with pytest.raises(ThreadsError, match="Invalid OAuth"):
+        ThreadsClient("T", session=Bad(), sleep=waits.append).post_text("hi")
+    assert 10 not in waits
+
+
+def _two_auto_drafts(config):
+    a = pipeline.prepare("noon", config, offline=True, at=datetime(2026, 12, 5, 12, 23, tzinfo=JST))
+    b = pipeline.prepare("noon", config, offline=True, at=datetime(2026, 12, 6, 12, 23, tzinfo=JST))
+    return a, b
+
+
+def test_publish_auto_continues_after_a_failure(sandbox):
+    config = load_config()
+    a, b = _two_auto_drafts(config)
+
+    class FailFirstDraft(FakeSession):
+        def request(self, method, url, params, timeout):
+            if url.endswith("/threads") and params.get("text") == a["text"]:
+                return FakeResponse({"error": {"message": "temporary"}}, 500)
+            return super().request(method, url, params, timeout)
+
+    with pytest.raises(pipeline.PublishFailed, match="1 件投稿、1 件失敗"):
+        pipeline.publish_auto(config, ThreadsClient("T", session=FailFirstDraft(), sleep=lambda s: None))
+    status = lambda d: json.loads((pipeline.DRAFTS_DIR / f"{d['id']}.json").read_text(encoding="utf-8"))["status"]
+    assert status(a) == "pending" and status(b) == "published"  # 1つ目が失敗しても2つ目は投稿された
+
+
+def test_failed_reply_does_not_repost_main(sandbox, monkeypatch):
+    products = [{"name": f"商品{i}", "price": 1000, "affiliate_url": f"https://a.r10.to/x{i}"} for i in range(3)]
+    monkeypatch.setattr(sources, "load_products", lambda: products)
+    config = load_config()
+    d = pipeline.prepare("night", config, offline=True, at=datetime(2026, 12, 3, 21, tzinfo=JST))
+
+    class ReplyFails(FakeSession):
+        def request(self, method, url, params, timeout):
+            if url.endswith("/threads") and params.get("reply_to_id"):
+                return FakeResponse({"error": {"message": "temporary"}}, 500)
+            return super().request(method, url, params, timeout)
+
+    with pytest.raises(ThreadsError):
+        pipeline.publish(d["id"], config, ThreadsClient("T", session=ReplyFails(), sleep=lambda s: None))
+    saved = json.loads((pipeline.DRAFTS_DIR / f"{d['id']}.json").read_text(encoding="utf-8"))
+    assert saved["status"] == "pending" and saved["media_id"]  # 本体は投稿済みとして残る
+
+    fake = FakeSession()
+    done = pipeline.publish(d["id"], config, ThreadsClient("T", session=fake, sleep=lambda s: None))
+    creates = [c for c in fake.calls if c[1].endswith("/threads")]
+    assert len(creates) == 1 and creates[0][2]["reply_to_id"] == saved["media_id"]  # 本体は出し直さない
+    assert done["status"] == "published" and len(done["reply_ids"]) == 1
+
+
 def test_empty_user_id_falls_back_to_me(monkeypatch):
     # GitHub Actions は未登録の Secret を空文字で渡す
     monkeypatch.setenv("THREADS_ACCESS_TOKEN", "x")

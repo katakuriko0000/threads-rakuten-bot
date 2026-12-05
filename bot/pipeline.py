@@ -12,7 +12,7 @@ from PIL import Image
 
 from . import cards, instagram, linkspage, memo_cards, sources, writer
 from .config import DATA_DIR, DRAFTS_DIR, PUBLIC_DIR, ROOT, now, tz
-from .threads import ThreadsClient
+from .threads import ThreadsClient, ThreadsError
 
 WEEKDAYS = "月火水木金土日"
 HISTORY = DATA_DIR / "history.jsonl"
@@ -379,13 +379,24 @@ def publish(draft_id: str, config: dict, client: ThreadsClient | None = None,
     client = client or make_client(config)
     base = config.get("threads", {}).get("image_base_url", "").rstrip("/")
 
-    if draft.get("image") and base:
-        media_id = client.post_image(draft["text"], f"{base}/{draft['image']}")
-    else:
-        media_id = client.post_text(draft["text"])
-    reply_ids = [client.post_text(r, reply_to_id=media_id) for r in draft.get("replies", [])]
+    def save():
+        path.write_text(json.dumps(draft, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    draft.update(status="published", media_id=media_id, reply_ids=reply_ids, published_at=now(config).isoformat())
+    # 本体は投稿できたのにリプで失敗したときは、次の実行で本体を出し直さず、残りのリプだけ付ける
+    media_id = draft.get("media_id")
+    if not media_id:
+        if draft.get("image") and base:
+            media_id = client.post_image(draft["text"], f"{base}/{draft['image']}")
+        else:
+            media_id = client.post_text(draft["text"])
+        draft.update(media_id=media_id, reply_ids=[], published_at=now(config).isoformat())
+        save()
+    reply_ids = draft.setdefault("reply_ids", [])
+    for r in draft.get("replies", [])[len(reply_ids):]:
+        reply_ids.append(client.post_text(r, reply_to_id=media_id))
+        save()
+
+    draft.update(status="published")
     path.write_text(json.dumps(draft, ensure_ascii=False, indent=2), encoding="utf-8")
     append_jsonl(HISTORY, {k: draft.get(k) for k in
                            ("id", "slot", "kind", "variant", "text", "topic", "link_urls", "media_id", "published_at")})
@@ -425,9 +436,24 @@ def update_links_page(config: dict) -> Path:
     return linkspage.render(drafts, base, title, LINKS_PAGE)
 
 
+class PublishFailed(RuntimeError):
+    """一部の下書きが投稿できなかった（投稿できた分は記録済み）"""
+
+
 def publish_auto(config: dict, client: ThreadsClient | None = None) -> list[dict]:
-    """承認不要の下書きをすべて投稿する"""
-    return [publish(d["id"], config, client) for d in list_drafts() if d.get("auto")]
+    """承認不要の下書きをすべて投稿する。1つ失敗しても残りは投稿し、最後にまとめて失敗を知らせる"""
+    done, failed = [], []
+    for d in list_drafts():
+        if not d.get("auto"):
+            continue
+        try:
+            done.append(publish(d["id"], config, client))
+        except ThreadsError as e:
+            print(f"投稿できなかった: {d['id']}: {e}")
+            failed.append(d["id"])
+    if failed:
+        raise PublishFailed(f"{len(done)} 件投稿、{len(failed)} 件失敗: {', '.join(failed)}")
+    return done
 
 
 # ---------- 分析 ----------

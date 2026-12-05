@@ -43,7 +43,12 @@ def main(argv=None) -> int:
         print(json.dumps(d, ensure_ascii=False, indent=2))
     elif args.cmd == "publish":
         if args.auto:
-            done = pipeline.publish_auto(config)
+            try:
+                done = pipeline.publish_auto(config)
+            except pipeline.PublishFailed as e:
+                # 投稿できた分の記録はファイルに残っている。実行は失敗にして気づけるようにする
+                print(f"一部失敗: {e}")
+                return 1
             print(f"{len(done)} 件投稿しました")
         elif args.draft_id:
             d = pipeline.publish(args.draft_id, config)

@@ -65,8 +65,20 @@ class ThreadsClient:
             self.sleep(interval)
             waited += interval
 
+    # 公開の直後に「Media Not Found」（subcode 4279009）が返ることがある。
+    # 状態が FINISHED でもスレッズ側の準備が追いついていないだけなので、少し待ってやり直す
+    PUBLISH_RETRY_WAITS = (10, 20, 30)
+
     def publish(self, container_id: str) -> str:
-        return self._request("POST", f"{self.user_id}/threads_publish", {"creation_id": container_id})["id"]
+        for wait in (*self.PUBLISH_RETRY_WAITS, None):
+            try:
+                return self._request("POST", f"{self.user_id}/threads_publish", {"creation_id": container_id})["id"]
+            except ThreadsError as e:
+                if wait is None or "4279009" not in str(e):
+                    raise
+                print(f"公開がまだできない（{container_id}）。{wait}秒待ってやり直します")
+                self.sleep(wait)
+        raise AssertionError("ここには来ない")
 
     # --- 高レベル ---
     def post_text(self, text: str, reply_to_id: str | None = None) -> str:
