@@ -15,6 +15,11 @@
   ],
   "topic": null,
   "auto": false,
-  "status": "pending",
-  "variant": "image"
+  "status": "published",
+  "variant": "image",
+  "media_id": "18136026424689995",
+  "reply_ids": [
+    "18167146297494272"
+  ],
+  "published_at": "2026-12-06T00:58:26.955122+09:00"
 }
