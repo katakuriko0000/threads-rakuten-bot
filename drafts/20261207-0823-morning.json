@@ -14,6 +14,11 @@
   ],
   "topic": null,
   "auto": true,
-  "status": "pending",
-  "variant": "text"
+  "status": "published",
+  "variant": "text",
+  "media_id": "17921820867540626",
+  "reply_ids": [
+    "18148759174610200"
+  ],
+  "published_at": "2026-12-07T08:24:28.960941+09:00"
 }
