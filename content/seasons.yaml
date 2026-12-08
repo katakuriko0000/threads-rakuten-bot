@@ -6,7 +6,7 @@ seasons:
     label: 年越しの準備
     from: 2026-12-15 00:00
     to: 2026-12-31 23:59
-    categories: [年越しそば]
+    categories: [年越しそば, おせち]
   - name: 年末の大掃除
     label: 年末の大掃除
     from: 2026-12-01 00:00
