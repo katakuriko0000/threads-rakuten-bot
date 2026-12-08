@@ -1,7 +1,7 @@
 """ボットの主要な動きのテスト（ネットワークには出ない）"""
 import json
 import random
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -27,8 +27,8 @@ def sandbox(tmp_path, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def daytime(monkeypatch):
-    """テストを夜中に動かしても「夜中は公開しない」に引っかからないよう、今の時刻を昼にしておく"""
-    monkeypatch.setattr(pipeline, "now", lambda config: datetime(2026, 12, 8, 12, tzinfo=JST))
+    """いつテストを動かしても「夜中は公開しない」「夜は20時台」に引っかからないよう、今の時刻を 20:30 にしておく"""
+    monkeypatch.setattr(pipeline, "now", lambda config: datetime(2026, 12, 8, 20, 30, tzinfo=JST))
 
 
 # ---------- 投稿文のチェック ----------
@@ -656,6 +656,7 @@ def test_approve_at_night_waits_for_morning(sandbox, monkeypatch):
     products = [{"name": f"商品{i}", "price": 1000, "affiliate_url": f"https://a.r10.to/x{i}"} for i in range(3)]
     monkeypatch.setattr(sources, "load_products", lambda: products)
     config = load_config()
+    config["slots"]["night"].pop("publish_window")  # 公開時間の指定がない枠として確かめる
     d = pipeline.prepare("night", config, offline=True, at=datetime(2026, 12, 3, 21, tzinfo=JST))
     assert d["auto"] is False  # 夜は承認制
 
@@ -684,3 +685,70 @@ def test_topic_tag_error_falls_back_to_no_tag():
     assert ThreadsClient("T", session=fake, sleep=lambda s: None).post_text("hi", topic_tag="楽天") == "m-c1"
     creates = [c for c in fake.calls if c[1].endswith("/threads")]
     assert creates[0][2]["topic_tag"] == "楽天" and "topic_tag" not in creates[1][2]
+
+
+# ---------- 夜は 20 時台に出す ----------
+def _night_draft(monkeypatch, config):
+    products = [{"name": f"商品{i}", "price": 1000, "affiliate_url": f"https://a.r10.to/x{i}"} for i in range(3)]
+    monkeypatch.setattr(sources, "load_products", lambda: products)
+    return pipeline.prepare("night", config, offline=True, at=datetime(2026, 12, 8, 17, 50, tzinfo=JST))
+
+
+def _client(fake):
+    return ThreadsClient("T", session=fake, sleep=lambda s: None)
+
+
+def test_night_approved_before_window_is_posted_at_eight(sandbox, monkeypatch):
+    config = load_config()
+    d = _night_draft(monkeypatch, config)
+    fake = FakeSession()
+    monkeypatch.setattr(pipeline, "now", lambda c: datetime(2026, 12, 8, 18, 30, tzinfo=JST))
+    with pytest.raises(pipeline.OutsideWindow):  # 18:30 に承認 → まだ出さない
+        pipeline.publish(d["id"], config, _client(fake))
+    assert fake.calls == []
+    monkeypatch.setattr(pipeline, "now", lambda c: datetime(2026, 12, 8, 19, 7, tzinfo=JST))
+    assert pipeline.publish_auto(config, _client(fake)) == [] and fake.calls == []  # 旅行の枠の実行では出さない
+
+    clock = [datetime(2026, 12, 8, 19, 52, tzinfo=JST)]
+    monkeypatch.setattr(pipeline, "now", lambda c: clock[0])
+    waits = []
+
+    def sleep(sec):
+        waits.append(sec)
+        clock[0] += timedelta(seconds=sec)
+
+    done = pipeline.publish_auto(config, _client(fake), wait_minutes=25, sleep=sleep)
+    assert waits == [8 * 60]  # 20:00 まで待った
+    assert [x["id"] for x in done] == [d["id"]]
+    assert done[0]["published_at"].startswith("2026-12-08T20:00")
+
+
+def test_night_approved_in_window_posts_now(sandbox, monkeypatch):
+    config = load_config()
+    d = _night_draft(monkeypatch, config)
+    monkeypatch.setattr(pipeline, "now", lambda c: datetime(2026, 12, 8, 20, 40, tzinfo=JST))
+    assert pipeline.publish(d["id"], config, _client(FakeSession()))["status"] == "published"
+
+
+def test_night_approved_late_waits_for_next_day(sandbox, monkeypatch):
+    config = load_config()
+    d = _night_draft(monkeypatch, config)
+    fake = FakeSession()
+    monkeypatch.setattr(pipeline, "now", lambda c: datetime(2026, 12, 8, 21, 30, tzinfo=JST))
+    with pytest.raises(pipeline.OutsideWindow):
+        pipeline.publish(d["id"], config, _client(fake))
+    monkeypatch.setattr(pipeline, "now", lambda c: datetime(2026, 12, 9, 7, 40, tzinfo=JST))
+    assert pipeline.publish_auto(config, _client(fake)) == []  # 朝の実行では出さない
+    monkeypatch.setattr(pipeline, "now", lambda c: datetime(2026, 12, 9, 20, 5, tzinfo=JST))
+    assert [x["id"] for x in pipeline.publish_auto(config, _client(fake))] == [d["id"]]
+
+
+def test_wait_is_skipped_when_window_is_far(sandbox, monkeypatch):
+    config = load_config()
+    d = _night_draft(monkeypatch, config)
+    monkeypatch.setattr(pipeline, "now", lambda c: datetime(2026, 12, 8, 18, 0, tzinfo=JST))
+    with pytest.raises(pipeline.OutsideWindow):
+        pipeline.publish(d["id"], config, _client(FakeSession()))
+    waits = []
+    pipeline.wait_for_window(config, 25, waits.append)
+    assert waits == []  # 2時間先なので待たない

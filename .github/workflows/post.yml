@@ -8,12 +8,15 @@ on:
     # GitHub の時刻は UTC。日本時間 = UTC + 9 時間（混雑時は数分〜数十分遅れることがある）
     - cron: "37 22 * * *"   # 日本時間 7:37  → morning
     - cron: "23 3 * * *"    # 日本時間 12:23 → noon
-    - cron: "7 12 * * *"    # 日本時間 21:07 → night
+    - cron: "7 8 * * *"     # 日本時間 17:07 → night の下書き（承認しておくと 20 時台に投稿）
     - cron: "7 10 * * *"    # 日本時間 19:07 → travel（楽天トラベル）
+    # 投稿だけの実行（下書きは作らない）。夜の枠を 20:00〜20:59 に出すため、遅れに備えて2回動かす
+    - cron: "47 10 * * *"   # 日本時間 19:47 → 20:00 まで待って投稿
+    - cron: "17 11 * * *"   # 日本時間 20:17 → 1回目が遅れたとき用
   workflow_dispatch:
     inputs:
       slot:
-        description: "枠の名前（morning / noon / night / travel / tips）"
+        description: "枠の名前（morning / noon / night / travel / tips）。publish なら下書きを作らず投稿だけ"
         required: true
         default: morning
 
@@ -27,13 +30,26 @@ concurrency:
 jobs:
   post:
     runs-on: ubuntu-latest
-    timeout-minutes: 20   # 止まったままにならないよう、20分で打ち切る
+    timeout-minutes: 45   # 止まったままにならないよう打ち切る（投稿だけの実行は、公開時間まで最大25分待つ）
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: 枠を決める
+        id: slot
+        run: |
+          case "${{ github.event.schedule }}" in
+            "37 22 * * *") echo "slot=morning" >> "$GITHUB_OUTPUT" ;;
+            "23 3 * * *")  echo "slot=noon" >> "$GITHUB_OUTPUT" ;;
+            "7 8 * * *")   echo "slot=night" >> "$GITHUB_OUTPUT" ;;
+            "7 10 * * *")  echo "slot=travel" >> "$GITHUB_OUTPUT" ;;
+            "47 10 * * *" | "17 11 * * *") echo "slot=publish" >> "$GITHUB_OUTPUT" ;;
+            *)             echo "slot=${{ inputs.slot }}" >> "$GITHUB_OUTPUT" ;;
+          esac
+
       - name: 日本語フォントを入れる
+        if: steps.slot.outputs.slot != 'publish'
         timeout-minutes: 10
         # ミラーが遅いときに止まり続けないよう、タイムアウト付きで最大3回試す
         run: |
@@ -47,18 +63,8 @@ jobs:
           exit 1
       - run: pip install -r requirements.txt
 
-      - name: 枠を決める
-        id: slot
-        run: |
-          case "${{ github.event.schedule }}" in
-            "37 22 * * *") echo "slot=morning" >> "$GITHUB_OUTPUT" ;;
-            "23 3 * * *")  echo "slot=noon" >> "$GITHUB_OUTPUT" ;;
-            "7 12 * * *")  echo "slot=night" >> "$GITHUB_OUTPUT" ;;
-            "7 10 * * *")  echo "slot=travel" >> "$GITHUB_OUTPUT" ;;
-            *)             echo "slot=${{ inputs.slot }}" >> "$GITHUB_OUTPUT" ;;
-          esac
-
       - name: 下書きを作る
+        if: steps.slot.outputs.slot != 'publish'
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           RAKUTEN_APP_ID: ${{ secrets.RAKUTEN_APP_ID }}
@@ -67,6 +73,7 @@ jobs:
         run: python -m bot prepare --slot "${{ steps.slot.outputs.slot }}"
 
       - name: 下書きと画像を保存（画像を公開URLにする）
+        if: steps.slot.outputs.slot != 'publish'
         run: |
           git config user.name "threads-bot"
           git config user.email "threads-bot@users.noreply.github.com"
@@ -80,7 +87,7 @@ jobs:
           THREADS_USER_ID: ${{ secrets.THREADS_USER_ID }}
           INSTAGRAM_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_ACCESS_TOKEN }}
           INSTAGRAM_USER_ID: ${{ secrets.INSTAGRAM_USER_ID }}
-        run: python -m bot publish --auto
+        run: python -m bot publish --auto ${{ steps.slot.outputs.slot == 'publish' && '--wait-minutes 25' || '' }}
 
       - name: 投稿記録を保存
         if: always()

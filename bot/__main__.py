@@ -21,6 +21,8 @@ def main(argv=None) -> int:
     sp = sub.add_parser("publish", help="下書きを投稿する")
     sp.add_argument("draft_id", nargs="?")
     sp.add_argument("--auto", action="store_true", help="承認不要の下書きをすべて投稿")
+    sp.add_argument("--wait-minutes", type=int, default=0,
+                    help="公開時間がこの分数以内に始まる下書きがあれば、始まるまで待ってから投稿")
 
     sub.add_parser("drafts", help="承認待ちの下書きを一覧表示")
     sub.add_parser("insights", help="投稿の数字を集めて週次レポートを作る")
@@ -44,7 +46,7 @@ def main(argv=None) -> int:
     elif args.cmd == "publish":
         if args.auto:
             try:
-                done = pipeline.publish_auto(config)
+                done = pipeline.publish_auto(config, wait_minutes=args.wait_minutes)
             except pipeline.PublishFailed as e:
                 # 投稿できた分の記録はファイルに残っている。実行は失敗にして気づけるようにする
                 print(f"一部失敗: {e}")
@@ -53,7 +55,7 @@ def main(argv=None) -> int:
         elif args.draft_id:
             try:
                 d = pipeline.publish(args.draft_id, config)
-            except pipeline.QuietHours as e:
+            except pipeline.Deferred as e:
                 # 失敗ではない。承認済みの印を保存して、朝の自動投稿で出す
                 print(e)
                 return 0

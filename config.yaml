@@ -26,6 +26,9 @@ slots:
   night:
     type: roundup
     require_approval: true
+    # 夜は 20:00〜20:59 に出す。下書きは夕方（17時台）に作り、承認しておくと20時台の実行で投稿される。
+    # 21時以降に承認したものは、翌日の20時台に出る
+    publish_window: [20, 21]
   travel:
     # 楽天トラベルのお得情報（content/travel.yaml）。文章の質を確かめるまでは承認制
     type: travel

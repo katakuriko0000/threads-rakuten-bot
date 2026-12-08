@@ -5,7 +5,8 @@ import json
 import os
 import random
 import re
-from datetime import datetime
+import time
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from PIL import Image
@@ -420,8 +421,25 @@ def make_client(config: dict) -> ThreadsClient:
 
 
 # ---------- 投稿 ----------
-class QuietHours(RuntimeError):
+class Deferred(RuntimeError):
+    """今は公開せず、承認済みとして後の自動投稿に回した"""
+
+
+class QuietHours(Deferred):
     """夜中なので公開しなかった（下書きは次の自動投稿で出る）"""
+
+
+class OutsideWindow(Deferred):
+    """枠の公開時間（publish_window）の外なので、その時間の自動投稿に回した"""
+
+
+def publish_window(config: dict, draft: dict) -> list[int] | None:
+    """枠ごとの公開時間（例: [20, 21] … 20:00〜20:59）。指定がなければ None"""
+    return (config.get("slots", {}).get(draft.get("slot")) or {}).get("publish_window")
+
+
+def in_window(window: list[int] | None, at: datetime) -> bool:
+    return not window or window[0] <= at.hour < window[1]
 
 
 def in_quiet_hours(config: dict, at: datetime | None = None) -> bool:
@@ -445,6 +463,11 @@ def publish(draft_id: str, config: dict, client: ThreadsClient | None = None,
         draft["auto"] = True
         path.write_text(json.dumps(draft, ensure_ascii=False, indent=2), encoding="utf-8")
         raise QuietHours(f"{draft_id} は夜中なので、次の自動投稿（朝）で出します")
+    window = publish_window(config, draft)
+    if not draft.get("media_id") and not in_window(window, now(config)):
+        draft["auto"] = True
+        path.write_text(json.dumps(draft, ensure_ascii=False, indent=2), encoding="utf-8")
+        raise OutsideWindow(f"{draft_id} は {window[0]}:00〜{window[1]}:00 に出す枠なので、その時間の自動投稿で出します")
     client = client or make_client(config)
     base = config.get("threads", {}).get("image_base_url", "").rstrip("/")
 
@@ -510,14 +533,39 @@ class PublishFailed(RuntimeError):
     """一部の下書きが投稿できなかった（投稿できた分は記録済み）"""
 
 
-def publish_auto(config: dict, client: ThreadsClient | None = None) -> list[dict]:
-    """承認不要の下書きをすべて投稿する。1つ失敗しても残りは投稿し、最後にまとめて失敗を知らせる"""
+def wait_for_window(config: dict, minutes: int, sleep=time.sleep) -> None:
+    """公開時間がもうすぐ始まる下書きがあれば、始まるまで待つ（最大 minutes 分）。
+    GitHub の定時実行は遅れがちなので、少し早めに起動して時間ちょうどに出すため"""
+    at = now(config)
+    starts = []
+    for d in list_drafts():
+        window = publish_window(config, d)
+        if d.get("auto") and window:
+            start = at.replace(hour=window[0], minute=0, second=0, microsecond=0)
+            if at < start <= at + timedelta(minutes=minutes):
+                starts.append(start)
+    if starts:
+        wait = (min(starts) - at).total_seconds()
+        print(f"公開時間まで {wait / 60:.0f} 分待つ")
+        sleep(wait)
+
+
+def publish_auto(config: dict, client: ThreadsClient | None = None, wait_minutes: int = 0,
+                 sleep=time.sleep) -> list[dict]:
+    """承認不要（または承認済み）の下書きをすべて投稿する。1つ失敗しても残りは投稿し、最後にまとめて失敗を知らせる。
+    公開時間（publish_window）が決まっている枠は、その時間の外なら次の実行に回す"""
     done, failed = [], []
     if in_quiet_hours(config):
         print("夜中なので投稿しない（次の実行で出す）")
         return done
+    if wait_minutes:
+        wait_for_window(config, wait_minutes, sleep)
     for d in list_drafts():
         if not d.get("auto"):
+            continue
+        window = publish_window(config, d)
+        if not d.get("media_id") and not in_window(window, now(config)):
+            print(f"{d['id']} は {window[0]}:00〜{window[1]}:00 に出すので、今回は見送る")
             continue
         try:
             done.append(publish(d["id"], config, client))
