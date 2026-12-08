@@ -168,7 +168,8 @@ def build_roundup(config: dict, at: datetime, rng=random) -> tuple[dict, list[di
     checked = sorted(str(p["checked_at"]) for p in picked if p.get("checked_at"))
     for i, p in enumerate(picked):
         per = unit_price(p.get("price"), p.get("unit"))
-        is_furusato = p.get("category") == "ふるさと納税"
+        # 「ふるさと納税で日用品」「ふるさと納税でお米」も寄付額として出す
+        is_furusato = str(p.get("category") or "").startswith("ふるさと納税")
         price_label = ""
         if p.get("price"):
             price_label = ("寄付 " if is_furusato else "") + f"{int(p['price']):,}円" + ("〜" if p.get("price_from") else "")
@@ -189,7 +190,7 @@ def build_roundup(config: dict, at: datetime, rng=random) -> tuple[dict, list[di
         facts["価格の確認日"] = f"{d.month}/{d.day}"
     replies = ["\n\n".join(lines) + "\n\n※楽天アフィリエイトのリンクです。価格は変わることがあるので、商品ページで確認してください"]
     category = picked[0].get("category") or "楽天のお得まとめ"
-    word = "寄付額" if category == "ふるさと納税" else "価格"
+    word = "寄付額" if str(category).startswith("ふるさと納税") else "価格"
     facts["_card"] = {
         "type": "roundup",
         "label": season["label"] if season else category,

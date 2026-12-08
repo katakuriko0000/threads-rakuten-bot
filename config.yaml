@@ -72,6 +72,7 @@ threads:
     categories:          # 商品まとめは、商品のカテゴリでタグを変える
       ふるさと納税: ふるさと納税
       ふるさと納税で日用品: ふるさと納税
+      ふるさと納税でお米: ふるさと納税
 
 # インスタグラム（画像付きの投稿を、スレッズに出すときに一緒に投稿する）
 #   Secrets に INSTAGRAM_ACCESS_TOKEN（と INSTAGRAM_USER_ID）を登録してから enabled: true に

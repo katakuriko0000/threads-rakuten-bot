@@ -133,6 +133,16 @@ def _furusato(n):
             for i in range(n)]
 
 
+def test_roundup_labels_donation_for_furusato_subcategories(sandbox, monkeypatch):
+    # 「ふるさと納税でお米」なども、価格ではなく寄付額として出す
+    rice = [{"name": f"お米{i}", "price": 6000, "price_from": True, "category": "ふるさと納税でお米",
+             "affiliate_url": f"https://a.r10.to/r{i}"} for i in range(3)]
+    monkeypatch.setattr(sources, "load_products", lambda: rice)
+    facts, rows, _ = pipeline.build_roundup(load_config(), datetime(2026, 12, 7, 22, tzinfo=JST))
+    assert all(p["価格"] == "寄付 6,000円〜" for p in facts["products"])
+    assert "寄付額は" in facts["_card"]["subtitle"]
+
+
 def test_roundup_does_not_repeat_recent_products(sandbox, monkeypatch):
     # 12/5 に投稿した3品は、12/7 の夜には出さない（実際に同じ3品が続いた）
     monkeypatch.setattr(sources, "load_products", lambda: _furusato(6))

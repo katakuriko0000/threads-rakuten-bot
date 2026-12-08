@@ -383,3 +383,167 @@ products:
     checked_at: 2026-12-08
     item_url: https://item.rakuten.co.jp/2-itamae/sandannp/
     affiliate_url: https://a.r10.to/hRonQh
+
+  # =====================================================================
+  # 2026-12-08 夜に追加（楽天の分析: reports/rakuten-analysis-20261208.md）。
+  # ふるさと納税ランキングの上位でうちになかったもの、ふるさと納税のお米、総合ランキングの「単価で比べられる」商品。
+  # 価格はリンク作成画面と商品ページで確認。スーパーSALE中の価格（さば・銀鮭・炭酸水）は 12/11 に見直す
+  # =====================================================================
+
+  # --- ふるさと納税（ランキング上位の常連） ---
+  - name: 北海道白糠町 エンペラーサーモン 訳あり（400g〜選べる）
+    category: ふるさと納税
+    price: 11000
+    price_from: true
+    review_count: 8623
+    review_average: 4.70
+    checked_at: 2026-12-08
+    item_url: https://item.rakuten.co.jp/f016683-shiranuka/8700-30009066/
+    affiliate_url: https://a.r10.to/h5Q6mH
+  - name: 福井県敦賀市 生ずわいがに カット済み（500g〜選べる・年内配送）
+    category: ふるさと納税
+    price: 11000
+    price_from: true
+    review_count: 2448
+    review_average: 4.38
+    checked_at: 2026-12-08
+    item_url: https://item.rakuten.co.jp/f182028-tsuruga/59410445/
+    affiliate_url: https://a.r10.to/hF6RFd
+  - name: 福井県敦賀市 ブラックタイガー むきえび（300g〜選べる）
+    category: ふるさと納税
+    price: 7000
+    price_from: true
+    review_count: 6251
+    review_average: 4.66
+    checked_at: 2026-12-08
+    item_url: https://item.rakuten.co.jp/f182028-tsuruga/59410392/
+    affiliate_url: https://a.r10.to/hFIdjw
+  - name: 宮崎県都城市 宮崎牛・黒毛和牛 選べる部位（500g〜・年内発送）
+    category: ふるさと納税
+    price: 10500
+    price_from: true
+    review_count: 6817
+    review_average: 4.63
+    checked_at: 2026-12-08
+    item_url: https://item.rakuten.co.jp/f452025-miyakonojo/sku-n203/
+    affiliate_url: https://a.r10.to/hg6aHg
+  - name: 岩手県花巻市 厚切り牛タン 塩味（500g〜・2027年2月以降発送）
+    category: ふるさと納税
+    price: 8000
+    price_from: true
+    review_count: 13892
+    review_average: 4.48
+    checked_at: 2026-12-08
+    item_url: https://item.rakuten.co.jp/f032051-hanamaki/14301-30020810/
+    affiliate_url: https://a.r10.to/h5irnQ
+
+  # --- ふるさと納税でお米（容量が選べるので単価は出さない） ---
+  - name: 佐賀県上峰町 さがびより（容量・発送月が選べる・年内配送）
+    category: ふるさと納税でお米
+    price: 6000
+    price_from: true
+    review_count: 1800
+    review_average: 4.64
+    checked_at: 2026-12-08
+    item_url: https://item.rakuten.co.jp/f413453-kamimine/b-670-as/
+    affiliate_url: https://a.r10.to/h5MA6y
+  - name: 茨城県つくばみらい市 コシヒカリ 令和8年産（5kg〜選べる）
+    category: ふるさと納税でお米
+    price: 4900
+    price_from: true
+    review_count: 768
+    review_average: 4.40
+    checked_at: 2026-12-08
+    item_url: https://item.rakuten.co.jp/f082350-tsukubamirai/cl14-nt/
+    affiliate_url: https://a.r10.to/hgKXTz
+  - name: 茨城県境町 令和8年産 お米 食べくらべ（5kg〜20kg・年内配送）
+    category: ふるさと納税でお米
+    price: 8000
+    price_from: true
+    review_count: 2419
+    review_average: 4.29
+    checked_at: 2026-12-08
+    item_url: https://item.rakuten.co.jp/f085464-sakai/k1946/
+    affiliate_url: https://a.r10.to/hRCOyZ
+
+  # --- 訳あり魚（総合ランキング上位。12/11 1:59 まで半額の表示あり） ---
+  - name: 骨取りさば 無塩 北欧産 訳あり 1kg（2kgも選べる）
+    category: 訳あり魚
+    price: 3490
+    price_from: true
+    unit: 1kg
+    review_count: 39223
+    review_average: 4.78
+    checked_at: 2026-12-08
+    item_url: https://item.rakuten.co.jp/yamagoiida/10000077/
+    affiliate_url: https://a.r10.to/hg50c1
+  - name: 骨取り銀さけ 無塩 訳あり 1kg
+    category: 訳あり魚
+    price: 3990
+    unit: 1kg
+    review_count: 8034
+    review_average: 4.81
+    checked_at: 2026-12-08
+    item_url: https://item.rakuten.co.jp/yamagoiida/10000120/
+    affiliate_url: https://a.r10.to/hPlZhk
+
+  # --- おむつ（サイズで枚数が変わるので単価は出さない） ---
+  - name: マミーポコパンツ 3パック（M・L・BIGから選べる）
+    category: おむつ
+    price: 5577
+    price_from: true
+    review_count: 9055
+    review_average: 4.79
+    checked_at: 2026-12-08
+    item_url: https://item.rakuten.co.jp/netbaby/404272/
+    affiliate_url: https://a.r10.to/hFTZgA
+  - name: メリーズ エアスルー パンツ 3袋（サイズが選べる）
+    category: おむつ
+    price: 6460
+    review_count: 4176
+    review_average: 4.82
+    checked_at: 2026-12-08
+    item_url: https://item.rakuten.co.jp/netbaby/404758/
+    affiliate_url: https://a.r10.to/hHSMKr
+
+  # --- 洗濯洗剤の詰め替え（unit は合計の重さ） ---
+  - name: アタックZERO 詰替用 1460g×6個
+    category: 洗濯洗剤
+    price: 10794
+    unit: 8.76kg
+    review_count: 1387
+    review_average: 4.77
+    checked_at: 2026-12-08
+    item_url: https://item.rakuten.co.jp/rakuten24/404888/
+    affiliate_url: https://a.r10.to/h4wLdw
+  - name: アタック抗菌EX つめかえ用 1590g×6個
+    category: 洗濯洗剤
+    price: 6171
+    unit: 9.54kg
+    review_count: 131
+    review_average: 4.85
+    checked_at: 2026-12-08
+    item_url: https://item.rakuten.co.jp/rakuten24/4901301458117/
+    affiliate_url: https://a.r10.to/hPdtXD
+
+  # --- 炭酸水 ---
+  - name: 強炭酸水 OZA SODA 500ml×48本
+    category: 炭酸水
+    price: 2370
+    price_from: true
+    unit: 48本
+    review_count: 18629
+    review_average: 4.65
+    checked_at: 2026-12-08
+    item_url: https://item.rakuten.co.jp/lifedrinkcompany/zaosoda-500-48/
+    affiliate_url: https://a.r10.to/h5LcyW
+  - name: アイリスオーヤマ 富士山の強炭酸水 500ml×24本
+    category: 炭酸水
+    price: 1320
+    price_from: true
+    unit: 24本
+    review_count: 1798
+    review_average: 4.61
+    checked_at: 2026-12-08
+    item_url: https://item.rakuten.co.jp/kurashikenkou/310791/
+    affiliate_url: https://a.r10.to/hFDhYt
