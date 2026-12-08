@@ -144,6 +144,15 @@ def test_roundup_skips_when_only_recent_products_are_left(sandbox, monkeypatch):
     assert len(d["link_urls"]) >= 2
 
 
+def test_broken_published_at_does_not_crash(sandbox):
+    # 実際の記録に「2026-12-03T22:0x+09:00（approve #5。…）」という崩れた時刻がある
+    pipeline.append_jsonl(pipeline.HISTORY, {"id": "a", "link_urls": ["u-broken"],
+                                             "published_at": "2026-12-03T22:0x+09:00（メモ）"})
+    pipeline.append_jsonl(pipeline.HISTORY, {"id": "b", "link_urls": ["u-garbage"], "published_at": "不明"})
+    assert pipeline.recently_used_urls(datetime(2026, 12, 8, 22, tzinfo=JST), 7) == {"u-broken", "u-garbage"}
+    assert pipeline.recently_used_urls(datetime(2026, 12, 20, 22, tzinfo=JST), 7) == {"u-garbage"}
+
+
 def test_roundup_avoids_products_in_pending_drafts(sandbox, monkeypatch):
     # 承認待ちの夜の下書きがあるうちに次の夜の下書きができても、同じ商品にしない
     monkeypatch.setattr(sources, "load_products", lambda: _furusato(6))

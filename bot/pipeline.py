@@ -124,7 +124,17 @@ def recently_used_urls(at: datetime, days: int) -> set[str]:
     used = set()
     for h in read_jsonl(HISTORY):
         published = h.get("published_at")
-        if published and (at - datetime.fromisoformat(published)).days < days:
+        if not published:
+            continue
+        try:
+            when = datetime.fromisoformat(published)
+        except ValueError:
+            # 手で直した記録などで時刻が崩れていても、日付だけで判断する（読めなければ最近扱い）
+            try:
+                when = datetime.fromisoformat(published[:10]).replace(tzinfo=at.tzinfo)
+            except ValueError:
+                when = at
+        if (at - when).days < days:
             used.update(h.get("link_urls") or [])
     for d in list_drafts():
         used.update(d.get("link_urls") or [])
