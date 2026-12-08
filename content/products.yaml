@@ -125,11 +125,8 @@ products:
     affiliate_url: https://a.r10.to/hPsKwC
 
   # =====================================================================
-  # 追加候補（2026-12-08 に楽天の検索結果から集めたもの。レビュー数の多い順）
-  # affiliate_url が空のあいだは使われない。item_url のページで
-  #   1) 価格を確かめて price を直す（12/11 1:59 まで楽天スーパーSALE中なので、セール価格のことがある）
-  #   2) 「URLからリンクを作成」で a.r10.to/... を作って affiliate_url に貼る
-  # 使わない商品は消してOK。同じカテゴリに2つ以上残すと比べる投稿になる
+  # 2026-12-08 に追加（楽天の検索結果でレビュー数の多い商品）。価格は同日にリンク作成画面で確認。
+  # 12/11 1:59 まで楽天スーパーSALE中なので、セール価格の商品はその後に見直す
   # =====================================================================
 
   # --- ふるさと納税（肉・うなぎ・カニ。既存のホタテ・鮭・牛タン・いくらと同じ枠） ---
@@ -141,7 +138,7 @@ products:
     review_average: 4.70
     checked_at: 2026-12-08
     item_url: https://item.rakuten.co.jp/f402052-iizuka/10000315/
-    affiliate_url: ""
+    affiliate_url: https://a.r10.to/hPmRzd
   - name: 滋賀県竜王町 近江牛入り 合挽きハンバーグ（1kg〜選べる）
     category: ふるさと納税
     price: 8000
@@ -150,7 +147,7 @@ products:
     review_average: 4.73
     checked_at: 2026-12-08
     item_url: https://item.rakuten.co.jp/f253847-ryuo/rm001/
-    affiliate_url: ""
+    affiliate_url: https://a.r10.to/hPvKHN
   - name: 宮崎県宮崎市 豚肉バラエティセット（内容量・発送時期が選べる）
     category: ふるさと納税
     price: 13000
@@ -159,7 +156,7 @@ products:
     review_average: 4.74
     checked_at: 2026-12-08
     item_url: https://item.rakuten.co.jp/f452017-miyazaki/m132-064/
-    affiliate_url: ""
+    affiliate_url: https://a.r10.to/hYBHxe
   - name: 宮崎県宮崎市 九州産うなぎ蒲焼（内容量・発送時期が選べる）
     category: ふるさと納税
     price: 15000
@@ -168,7 +165,7 @@ products:
     review_average: 4.80
     checked_at: 2026-12-08
     item_url: https://item.rakuten.co.jp/f452017-miyazaki/m040-001/
-    affiliate_url: ""
+    affiliate_url: https://a.r10.to/hFTTV2
   - name: 鹿児島県大崎町 国産うなぎ蒲焼き（1尾〜選べる）
     category: ふるさと納税
     price: 9000
@@ -177,7 +174,7 @@ products:
     review_average: 4.63
     checked_at: 2026-12-08
     item_url: https://item.rakuten.co.jp/f464686-osaki/a604-r/
-    affiliate_url: ""
+    affiliate_url: https://a.r10.to/hRd6fO
   - name: 宮城県気仙沼市 生本ずわいがに 棒肉ポーション（約500g〜選べる）
     category: ふるさと納税
     price: 16000
@@ -186,7 +183,7 @@ products:
     review_average: 4.52
     checked_at: 2026-12-08
     item_url: https://item.rakuten.co.jp/f042056-kesennuma/20560540/
-    affiliate_url: ""
+    affiliate_url: https://a.r10.to/hRX5uq
 
   # --- ふるさと納税で日用品 ---
   - name: 静岡県沼津市 トイレットペーパー ダブル（24ロール〜選べる）
@@ -197,7 +194,7 @@ products:
     review_average: 4.76
     checked_at: 2026-12-08
     item_url: https://item.rakuten.co.jp/f222038-numazu/tsurumi03-p/
-    affiliate_url: ""
+    affiliate_url: https://a.r10.to/h5Q9Xy
   - name: 静岡県富士市 トイレットペーパー（ロール数・厚さが選べる）
     category: ふるさと納税で日用品
     price: 12000
@@ -206,7 +203,7 @@ products:
     review_average: 4.80
     checked_at: 2026-12-08
     item_url: https://item.rakuten.co.jp/f222101-fuji/1378/
-    affiliate_url: ""
+    affiliate_url: https://a.r10.to/hPbn4p
   - name: 栃木県小山市 クラリス ボックスティッシュ（30箱〜）
     category: ふるさと納税で日用品
     price: 10900
@@ -215,7 +212,7 @@ products:
     review_average: 4.59
     checked_at: 2026-12-08
     item_url: https://item.rakuten.co.jp/f092088-oyama/1256759/
-    affiliate_url: ""
+    affiliate_url: https://a.r10.to/hPvKYE
 
   # --- 寒さ対策 ---
   - name: 着る毛布 グルーニー（ルームウェア）
@@ -226,7 +223,7 @@ products:
     review_average: 4.50
     checked_at: 2026-12-08
     item_url: https://item.rakuten.co.jp/low-ya/vg-groony/
-    affiliate_url: ""
+    affiliate_url: https://a.r10.to/hgk7mf
   - name: 履くホットな靴下 3足組
     category: 寒さ対策
     price: 1485
@@ -234,15 +231,16 @@ products:
     review_average: 4.50
     checked_at: 2026-12-08
     item_url: https://item.rakuten.co.jp/renfrojapan/hkclb97ec/
-    affiliate_url: ""
+    affiliate_url: https://a.r10.to/hFxSm8
   - name: 充電式 湯たんぽ（お湯を入れない蓄熱式）
     category: 寒さ対策
     price: 2980
+    price_from: true
     review_count: 5196
     review_average: 4.62
     checked_at: 2026-12-08
     item_url: https://item.rakuten.co.jp/hagoogi/lxe-01/
-    affiliate_url: ""
+    affiliate_url: https://a.r10.to/hPCjl1
   - name: 電気毛布 掛け敷き兼用（タイマー付き）
     category: 寒さ対策
     price: 2980
@@ -251,25 +249,27 @@ products:
     review_average: 4.37
     checked_at: 2026-12-08
     item_url: https://item.rakuten.co.jp/e-kurashi/1338101/
-    affiliate_url: ""
+    affiliate_url: https://a.r10.to/h9cgW9
 
   # --- 乾燥対策 ---
   - name: ハイブリッド加湿器 大容量5L（超音波＋加熱）
     category: 乾燥対策
     price: 6780
+    price_from: true
     review_count: 12440
     review_average: 4.30
     checked_at: 2026-12-08
     item_url: https://item.rakuten.co.jp/liberesta/aqua-m1/
-    affiliate_url: ""
+    affiliate_url: https://a.r10.to/h51IiU
   - name: 卓上加湿器 超音波式 350ml
     category: 乾燥対策
     price: 1880
+    price_from: true
     review_count: 10253
     review_average: 4.46
     checked_at: 2026-12-08
     item_url: https://item.rakuten.co.jp/milicute-himawari/x06-1/
-    affiliate_url: ""
+    affiliate_url: https://a.r10.to/hPodT9
   - name: ハンドクリーム 80g 無香料（日本製）
     category: 乾燥対策
     price: 2000
@@ -277,7 +277,7 @@ products:
     review_average: 4.61
     checked_at: 2026-12-08
     item_url: https://item.rakuten.co.jp/tenman-kosho-yakubo/bvhs02/
-    affiliate_url: ""
+    affiliate_url: https://a.r10.to/hgFhZP
 
   # --- 水のまとめ買い ---
   - name: 国産 天然水 2L×12本
@@ -288,25 +288,25 @@ products:
     review_average: 4.65
     checked_at: 2026-12-08
     item_url: https://item.rakuten.co.jp/cocodecow/706868/
-    affiliate_url: ""
+    affiliate_url: https://a.r10.to/hFYP2g
   - name: 天然水 500ml×48本 ラベルレス
     category: 水
     price: 2250
-    unit: 48本
+    price_from: true
     review_count: 9663
     review_average: 4.50
     checked_at: 2026-12-08
     item_url: https://item.rakuten.co.jp/kurashikenkou/310999/
-    affiliate_url: ""
+    affiliate_url: https://a.r10.to/h5unNm
   - name: 【公式】アイリス 天然水 500ml×48本 ラベルレス
     category: 水
     price: 2250
-    unit: 48本
+    price_from: true
     review_count: 6712
     review_average: 4.63
     checked_at: 2026-12-08
     item_url: https://item.rakuten.co.jp/irisplaza-r/310999-cp/
-    affiliate_url: ""
+    affiliate_url: https://a.r10.to/h5HCkq
 
   # --- ティッシュのまとめ買い ---
   - name: スコッティ ティッシュ 200組5箱×12パック（60箱）
@@ -317,7 +317,7 @@ products:
     review_average: 4.80
     checked_at: 2026-12-08
     item_url: https://item.rakuten.co.jp/e-kurashi/13336/
-    affiliate_url: ""
+    affiliate_url: https://a.r10.to/hFrKEj
   - name: 箱なしティッシュ 200組 80個（5個×16パック）
     category: ティッシュ
     price: 6480
@@ -326,7 +326,7 @@ products:
     review_average: 4.66
     checked_at: 2026-12-08
     item_url: https://item.rakuten.co.jp/marubeni-pps/fleur200w_out/
-    affiliate_url: ""
+    affiliate_url: https://a.r10.to/hg8z8F
 
   # --- 大掃除（既存の排水口カバーと並べる） ---
   - name: ドイツのフキン ブリッツ 2枚セット（結露ふき・吸水）
@@ -336,16 +336,15 @@ products:
     review_average: 4.56
     checked_at: 2026-12-08
     item_url: https://item.rakuten.co.jp/fuji-inter/fukifukiset2/
-    affiliate_url: ""
+    affiliate_url: https://a.r10.to/hg6ejH
   - name: マイクロファイバークロス（洗車・窓ふき・雑巾）
     category: 大掃除
     price: 1680
-    price_from: true
     review_count: 842
     review_average: 4.70
     checked_at: 2026-12-08
     item_url: https://item.rakuten.co.jp/mikagami/10000003/
-    affiliate_url: ""
+    affiliate_url: https://a.r10.to/hgdyKW
 
   # --- みかん（冬の定番。評価は4.1〜4.5とやや低め） ---
   - name: 和歌山 有田みかん ご家庭用（3kg〜選べる）
@@ -356,7 +355,7 @@ products:
     review_average: 4.50
     checked_at: 2026-12-08
     item_url: https://item.rakuten.co.jp/takeore/1102/
-    affiliate_url: ""
+    affiliate_url: https://a.r10.to/hRJcn2
   - name: 訳ありみかん 2.5kg〜（お歳暮にも）
     category: みかん
     price: 1580
@@ -365,7 +364,7 @@ products:
     review_average: 4.31
     checked_at: 2026-12-08
     item_url: https://item.rakuten.co.jp/ito-noen/311-824/
-    affiliate_url: ""
+    affiliate_url: https://a.r10.to/hgKHKr
 
   # --- おせち（seasons.yaml の「年越し・お正月」に入れてある） ---
   - name: 博多久松 おせち 2027 4〜5人前
@@ -375,7 +374,7 @@ products:
     review_average: 4.45
     checked_at: 2026-12-08
     item_url: https://item.rakuten.co.jp/hisamatsu/2009hakata/
-    affiliate_url: ""
+    affiliate_url: https://a.r10.to/hPFjqW
   - name: 板前魂の花籠 おせち 2027 3人前 3段重
     category: おせち
     price: 9780
@@ -383,4 +382,4 @@ products:
     review_average: 4.30
     checked_at: 2026-12-08
     item_url: https://item.rakuten.co.jp/2-itamae/sandannp/
-    affiliate_url: ""
+    affiliate_url: https://a.r10.to/hRonQh

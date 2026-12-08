@@ -243,7 +243,7 @@ def test_in_season_category_is_preferred():
 
     pool, season = sources.seasonal_pool(products, JST, at, rng=Always())
     assert season["name"] == "年越し・お正月"
-    assert {p["category"] for p in pool} == {"年越しそば"}
+    assert {p["category"] for p in pool} == {"年越しそば", "おせち"}
 
 
 # ---------- 楽天トラベル ----------
