@@ -10,6 +10,8 @@ import time
 
 import requests
 
+from .writer import strip_pr
+
 
 class InstagramError(RuntimeError):
     pass
@@ -87,7 +89,7 @@ def to_instagram_text(text: str) -> str:
 
 def make_caption(text: str, has_links: bool, hashtags: list[str]) -> str:
     """スレッズの本文からインスタのキャプションを作る（URL は押せないので消す）"""
-    body = to_instagram_text(text.replace("【PR】", "").strip())
+    body = to_instagram_text(strip_pr(text))
     body = re.sub(r"https?://\S+", "", body).strip()
     parts = []
     if has_links:

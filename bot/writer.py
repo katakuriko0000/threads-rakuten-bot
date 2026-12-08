@@ -93,7 +93,7 @@ def check_text(text: str, rules: dict, kind: str | None = None) -> list[str]:
     if len(text) > max_chars:
         problems.append(f"{max_chars}文字を超えている（{len(text)}文字）")
     if kind:
-        body = text.replace("【PR】", "").strip()
+        body = strip_pr(text)
         limit = body_limit(kind, rules)
         if len(body) > limit:
             problems.append(f"本文が長い（{len(body)}文字）。{limit}文字以内、2〜4行に短くする")
@@ -123,9 +123,23 @@ def check_travel_text(text: str) -> list[str]:
     return problems
 
 
+# 広告の表示。1行目は読者の手を止める一言に使いたいので、本文の最後の行に置く。
+# 投稿は数行と短く、最後の行も開かずに見えるので、ステマ規制の「分かりやすい表示」は保てる。
+# 最後に置く分、何の広告かまで書いておく
+PR_LABEL = "【PR】リプ欄は楽天アフィリエイトのリンクです"
+
+
+def strip_pr(text: str) -> str:
+    """本文から広告の表示を取り除く（文字数の確認や見出しの取り出し用）。先頭に付けていた昔の形にも対応"""
+    lines = [line for line in text.splitlines() if not line.strip().startswith("【PR】")]
+    return "\n".join(lines).strip()
+
+
 def add_pr_label(text: str) -> str:
-    """アフィリエイトリンクを付ける投稿には、本文の先頭に【PR】を付ける"""
-    return text if text.startswith("【PR】") else f"【PR】\n{text}"
+    """アフィリエイトリンクを付ける投稿には、本文の最後の行に広告の表示を付ける"""
+    if "【PR】" in text:
+        return text
+    return f"{text.rstrip()}\n\n{PR_LABEL}"
 
 
 def build_user_prompt(kind: str, facts: dict, examples: list[str], feedback: list[str]) -> str:

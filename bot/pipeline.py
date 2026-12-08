@@ -485,7 +485,7 @@ def collect_insights(config: dict, client: ThreadsClient | None = None, report_d
     lines += ["", "## いいねが多かった投稿 TOP5", ""]
     for h in top:
         m = metrics[h["media_id"]]
-        first = h["text"].replace("【PR】", "").strip().splitlines()[0]
+        first = writer.strip_pr(h["text"]).splitlines()[0]
         lines.append(f"- いいね{m.get('likes', 0)} / 表示{m.get('views', 0)}（{h['kind']}）: {first}")
     out_dir = report_dir or ROOT / "reports"
     out_dir.mkdir(parents=True, exist_ok=True)

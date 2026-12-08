@@ -42,8 +42,13 @@ def test_check_text_ng(text, keyword):
 
 
 def test_pr_label():
-    assert writer.add_pr_label("本文").startswith("【PR】\n")
-    assert writer.add_pr_label("【PR】\n本文").count("【PR】") == 1
+    # 1行目は読者の手を止める一言に使うので、広告の表示は最後の行に置く
+    labeled = writer.add_pr_label("え、これ知ってた？\nみんなは何買う？")
+    assert labeled.splitlines()[0] == "え、これ知ってた？"
+    assert labeled.splitlines()[-1] == writer.PR_LABEL
+    assert writer.add_pr_label(labeled).count("【PR】") == 1  # 二重に付けない
+    assert writer.strip_pr(labeled) == "え、これ知ってた？\nみんなは何買う？"
+    assert writer.strip_pr("【PR】\n本文") == "本文"  # 先頭に付けていた昔の形も取り除ける
 
 
 # ---------- ネタ選び ----------
@@ -90,7 +95,7 @@ def test_prepare_info_makes_card_and_link_reply(sandbox):
     img = Image.open(sandbox / "public" / d["image"])
     assert img.size == (1080, 1350)
     # リンクのあるイベントはリプ欄に付き、本文には【PR】が付く
-    assert d["text"].startswith("【PR】")
+    assert d["text"].endswith(writer.PR_LABEL)
     assert "https://a.r10.to/hPQTOp" in d["replies"][0]
 
 
@@ -100,7 +105,7 @@ def test_prepare_info_without_links_has_no_pr(sandbox, monkeypatch):
         e.link = ""
     monkeypatch.setattr(sources, "load_events", lambda zone: events)
     d = pipeline.prepare("morning", load_config(), offline=True, at=datetime(2026, 12, 3, 7, 30, tzinfo=JST))
-    assert d["replies"] == [] and not d["text"].startswith("【PR】")
+    assert d["replies"] == [] and not d["text"].endswith(writer.PR_LABEL)
 
 
 def test_prepare_roundup_needs_approval_and_has_links(sandbox, monkeypatch):
@@ -109,7 +114,7 @@ def test_prepare_roundup_needs_approval_and_has_links(sandbox, monkeypatch):
     monkeypatch.setattr(sources, "load_products", lambda: products)
     d = pipeline.prepare("night", load_config(), offline=True, at=datetime(2026, 12, 3, 21, tzinfo=JST))
     assert d["auto"] is False
-    assert d["text"].startswith("【PR】")
+    assert d["text"].endswith(writer.PR_LABEL)
     assert len(d["link_urls"]) == 3
     assert "https://a.r10.to" not in d["text"]
 
@@ -242,7 +247,7 @@ def test_ai_prompt_hides_internal_fields():
 def test_prepare_travel_draft(sandbox):
     d = pipeline.prepare("travel", load_config(), offline=True, at=datetime(2026, 12, 3, 19, tzinfo=JST))
     assert d["kind"] == "travel" and d["auto"] is False
-    assert d["text"].startswith("【PR】")
+    assert d["text"].endswith(writer.PR_LABEL)
     assert d["link_urls"][0].startswith("https://a.r10.to/")
     assert "日程・人数" in d["replies"][0]
     assert (sandbox / "public" / d["image"]).exists()
@@ -510,7 +515,7 @@ def test_morning_text_only_day_lists_events(sandbox):
     d = pipeline.prepare("morning", load_config(), offline=True, at=datetime(2026, 12, 3, 7, 30, tzinfo=JST))
     assert d["variant"] == "text" and d["image"] is None
     assert "楽天スーパーSALE" in d["text"] and "（予想）" in d["text"]
-    assert d["replies"] and d["text"].startswith("【PR】")  # リンクはリプ欄のまま
+    assert d["replies"] and d["text"].endswith(writer.PR_LABEL)  # リンクはリプ欄のまま
 
 
 def test_variant_is_recorded_in_history(sandbox, monkeypatch):
@@ -534,7 +539,7 @@ def test_offline_texts_are_short(sandbox, monkeypatch):
     for slot, at in (("travel", datetime(2026, 12, 4, 19, tzinfo=JST)), ("night", datetime(2026, 12, 4, 21, tzinfo=JST)),
                      ("tips", datetime(2026, 12, 4, 12, tzinfo=JST)), ("morning", datetime(2026, 12, 4, 7, tzinfo=JST))):
         d = pipeline.prepare(slot, config, offline=True, at=at)
-        assert len(d["text"].replace("【PR】", "").strip()) <= rules["body_max_chars"], slot
+        assert len(writer.strip_pr(d["text"])) <= rules["body_max_chars"], slot
 
 
 @pytest.mark.parametrize("style", ["memo", "banner"])

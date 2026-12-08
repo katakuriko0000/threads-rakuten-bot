@@ -9,6 +9,8 @@ import re
 from datetime import datetime
 from pathlib import Path
 
+from .writer import strip_pr
+
 URL_RE = re.compile(r"^https?://\S+$")
 
 
@@ -27,7 +29,7 @@ def extract_links(replies: list[str]) -> list[tuple[str, str]]:
 
 
 def headline(text: str) -> str:
-    for line in text.replace("【PR】", "").splitlines():
+    for line in strip_pr(text).splitlines():
         if line.strip():
             return line.strip()
     return "お得情報"
