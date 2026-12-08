@@ -50,7 +50,15 @@ class ThreadsClient:
             # トピックタグ（1投稿に1つ）。フォロワー外の人がトピックから見つけられるようにする
             "topic_tag": topic_tag,
         }
-        return self._request("POST", f"{self.user_id}/threads", params)["id"]
+        try:
+            return self._request("POST", f"{self.user_id}/threads", params)["id"]
+        except ThreadsError as e:
+            if not topic_tag:
+                raise
+            # トピックタグが原因で断られても投稿は止めない。タグなしでもう一度だけ試す
+            print(f"トピックタグ「{topic_tag}」付きで失敗したので、タグなしでやり直す: {e}")
+            params["topic_tag"] = None
+            return self._request("POST", f"{self.user_id}/threads", params)["id"]
 
     def wait_ready(self, container_id: str, timeout: float = 120, interval: float = 5) -> None:
         """画像入りのコンテナは処理が終わるまで待ってから公開する"""

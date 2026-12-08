@@ -670,3 +670,17 @@ def test_approve_at_night_waits_for_morning(sandbox, monkeypatch):
     monkeypatch.setattr(pipeline, "now", lambda c: datetime(2026, 12, 4, 7, 40, tzinfo=JST))
     done = pipeline.publish_auto(config, client)  # 承認済みなので朝の自動投稿で出る
     assert [x["id"] for x in done] == [d["id"]]
+
+
+def test_topic_tag_error_falls_back_to_no_tag():
+    class RejectTag(FakeSession):
+        def request(self, method, url, params, timeout):
+            if url.endswith("/threads") and params.get("topic_tag"):
+                self.calls.append((method, url, dict(params)))
+                return FakeResponse({"error": {"message": "Invalid parameter"}}, 400)
+            return super().request(method, url, params, timeout)
+
+    fake = RejectTag()
+    assert ThreadsClient("T", session=fake, sleep=lambda s: None).post_text("hi", topic_tag="楽天") == "m-c1"
+    creates = [c for c in fake.calls if c[1].endswith("/threads")]
+    assert creates[0][2]["topic_tag"] == "楽天" and "topic_tag" not in creates[1][2]
