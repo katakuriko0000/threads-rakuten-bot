@@ -25,6 +25,12 @@ def sandbox(tmp_path, monkeypatch):
     return tmp_path
 
 
+@pytest.fixture(autouse=True)
+def daytime(monkeypatch):
+    """テストを夜中に動かしても「夜中は公開しない」に引っかからないよう、今の時刻を昼にしておく"""
+    monkeypatch.setattr(pipeline, "now", lambda config: datetime(2026, 12, 8, 12, tzinfo=JST))
+
+
 # ---------- 投稿文のチェック ----------
 def test_check_text_ok():
     rules = load_config()["rules"]
@@ -89,6 +95,7 @@ def test_registered_products_have_valid_links():
 # ---------- 下書き作成 ----------
 def test_prepare_info_makes_card_and_link_reply(sandbox):
     config = load_config()
+    config["slots"]["morning"]["links"] = True  # リンクを付ける設定にしたとき
     at = datetime(2026, 12, 4, 7, 30, tzinfo=JST)  # 年の338日目（偶数）→ 画像ありの日
     d = pipeline.prepare("morning", config, offline=True, at=at)
     assert d["kind"] == "info" and d["auto"] is True and d["variant"] == "image"
@@ -558,7 +565,7 @@ def test_morning_text_only_day_lists_events(sandbox):
     d = pipeline.prepare("morning", load_config(), offline=True, at=datetime(2026, 12, 3, 7, 30, tzinfo=JST))
     assert d["variant"] == "text" and d["image"] is None
     assert "楽天スーパーSALE" in d["text"] and "（予想）" in d["text"]
-    assert d["replies"] and d["text"].endswith(writer.PR_LABEL)  # リンクはリプ欄のまま
+    assert not d["replies"] and "【PR】" not in d["text"]  # 朝はリンクなし
 
 
 def test_variant_is_recorded_in_history(sandbox, monkeypatch):
@@ -594,3 +601,72 @@ def test_card_styles_render(sandbox, style):
         assert im.size == (1080, 1350)
         # メモ風は白い背景
         assert (im.convert("RGB").getpixel((5, 5)) == (255, 255, 255)) == (style == "memo")
+
+
+# ---------- 【PR】を減らす・夜中に出さない・トピックタグ（12/8 の分析から） ----------
+def test_morning_has_no_links_and_no_pr(sandbox):
+    for day in (3, 4):  # 画像ありの日・文字だけの日の両方
+        d = pipeline.prepare("morning", load_config(), offline=True, at=datetime(2026, 12, day, 7, 30, tzinfo=JST))
+        assert d["replies"] == [] and d["link_urls"] == []
+        assert "【PR】" not in d["text"] and "リプ欄" not in d["text"]
+
+
+def test_links_off_rejects_text_that_mentions_reply(sandbox, monkeypatch):
+    monkeypatch.setattr(writer, "write_offline", lambda kind, facts: {"text": "日程はリプ欄に置いておきます"})
+    with pytest.raises(writer.RuleViolation, match="リプ欄"):
+        pipeline.prepare("morning", load_config(), offline=True, at=datetime(2026, 12, 4, 7, 30, tzinfo=JST))
+
+
+def test_pr_posts_are_at_most_two_a_day():
+    config = load_config()
+    linked = [s for s, c in config["slots"].items() if s != "tips" and c.get("links") is not False and c["type"] != "question"]
+    assert sorted(linked) == ["night", "travel"]
+
+
+def test_topic_tag_is_sent_with_main_post_only(sandbox, monkeypatch):
+    products = [{"name": f"商品{i}", "category": "ふるさと納税", "price": 1000, "affiliate_url": f"https://a.r10.to/x{i}"}
+                for i in range(3)]
+    monkeypatch.setattr(sources, "load_products", lambda: products)
+    config = load_config()
+    d = pipeline.prepare("night", config, offline=True, at=datetime(2026, 12, 3, 21, tzinfo=JST))
+    assert d["topic_tag"] == "ふるさと納税"  # カテゴリ別の指定が優先
+    fake = FakeSession()
+    pipeline.publish(d["id"], config, ThreadsClient("T", session=fake, sleep=lambda s: None))
+    creates = [c for c in fake.calls if c[1].endswith("/threads")]
+    assert creates[0][2]["topic_tag"] == "ふるさと納税"
+    assert "topic_tag" not in creates[1][2]  # リンクのリプには付けない
+
+
+def test_topic_tag_by_kind_and_cleaning(sandbox):
+    d = pipeline.prepare("noon", load_config(), offline=True, at=datetime(2026, 12, 5, 12, 23, tzinfo=JST))
+    assert d["topic_tag"] == "楽天"
+    assert pipeline.clean_topic_tag("#楽天 お得.&情報") == "楽天お得情報"
+    assert pipeline.clean_topic_tag("") is None
+
+
+def test_quiet_hours():
+    config = load_config()
+    assert pipeline.in_quiet_hours(config, datetime(2026, 12, 8, 0, 58, tzinfo=JST))
+    assert pipeline.in_quiet_hours(config, datetime(2026, 12, 8, 6, 59, tzinfo=JST))
+    assert not pipeline.in_quiet_hours(config, datetime(2026, 12, 8, 7, 0, tzinfo=JST))
+    assert not pipeline.in_quiet_hours(config, datetime(2026, 12, 8, 23, 59, tzinfo=JST))
+
+
+def test_approve_at_night_waits_for_morning(sandbox, monkeypatch):
+    products = [{"name": f"商品{i}", "price": 1000, "affiliate_url": f"https://a.r10.to/x{i}"} for i in range(3)]
+    monkeypatch.setattr(sources, "load_products", lambda: products)
+    config = load_config()
+    d = pipeline.prepare("night", config, offline=True, at=datetime(2026, 12, 3, 21, tzinfo=JST))
+    assert d["auto"] is False  # 夜は承認制
+
+    monkeypatch.setattr(pipeline, "now", lambda c: datetime(2026, 12, 4, 0, 58, tzinfo=JST))
+    fake = FakeSession()
+    client = ThreadsClient("T", session=fake, sleep=lambda s: None)
+    with pytest.raises(pipeline.QuietHours):
+        pipeline.publish(d["id"], config, client)
+    assert fake.calls == []  # 夜中は何も出さない
+    assert pipeline.publish_auto(config, client) == [] and fake.calls == []
+
+    monkeypatch.setattr(pipeline, "now", lambda c: datetime(2026, 12, 4, 7, 40, tzinfo=JST))
+    done = pipeline.publish_auto(config, client)  # 承認済みなので朝の自動投稿で出る
+    assert [x["id"] for x in done] == [d["id"]]

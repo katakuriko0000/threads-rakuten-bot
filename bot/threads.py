@@ -39,7 +39,7 @@ class ThreadsClient:
 
     def create_container(self, media_type: str, text: str | None = None, image_url: str | None = None,
                          reply_to_id: str | None = None, is_carousel_item: bool = False,
-                         children: list[str] | None = None) -> str:
+                         children: list[str] | None = None, topic_tag: str | None = None) -> str:
         params = {
             "media_type": media_type,
             "text": text,
@@ -47,6 +47,8 @@ class ThreadsClient:
             "reply_to_id": reply_to_id,
             "is_carousel_item": "true" if is_carousel_item else None,
             "children": ",".join(children) if children else None,
+            # トピックタグ（1投稿に1つ）。フォロワー外の人がトピックから見つけられるようにする
+            "topic_tag": topic_tag,
         }
         return self._request("POST", f"{self.user_id}/threads", params)["id"]
 
@@ -81,13 +83,15 @@ class ThreadsClient:
         raise AssertionError("ここには来ない")
 
     # --- 高レベル ---
-    def post_text(self, text: str, reply_to_id: str | None = None) -> str:
-        cid = self.create_container("TEXT", text=text, reply_to_id=reply_to_id)
+    def post_text(self, text: str, reply_to_id: str | None = None, topic_tag: str | None = None) -> str:
+        cid = self.create_container("TEXT", text=text, reply_to_id=reply_to_id, topic_tag=topic_tag)
         self.wait_ready(cid)
         return self.publish(cid)
 
-    def post_image(self, text: str, image_url: str, reply_to_id: str | None = None) -> str:
-        cid = self.create_container("IMAGE", text=text, image_url=image_url, reply_to_id=reply_to_id)
+    def post_image(self, text: str, image_url: str, reply_to_id: str | None = None,
+                   topic_tag: str | None = None) -> str:
+        cid = self.create_container("IMAGE", text=text, image_url=image_url, reply_to_id=reply_to_id,
+                                    topic_tag=topic_tag)
         self.wait_ready(cid)
         return self.publish(cid)
 

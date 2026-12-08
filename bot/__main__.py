@@ -51,7 +51,12 @@ def main(argv=None) -> int:
                 return 1
             print(f"{len(done)} 件投稿しました")
         elif args.draft_id:
-            d = pipeline.publish(args.draft_id, config)
+            try:
+                d = pipeline.publish(args.draft_id, config)
+            except pipeline.QuietHours as e:
+                # 失敗ではない。承認済みの印を保存して、朝の自動投稿で出す
+                print(e)
+                return 0
             print(f"投稿しました: {d['media_id']}")
         else:
             p.error("draft_id か --auto を指定してください")

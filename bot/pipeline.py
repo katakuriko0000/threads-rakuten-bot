@@ -305,6 +305,21 @@ def instagram_variant(draft: dict, kind: str, card: dict | None, rows: list[dict
 
 
 # ---------- 下書き ----------
+def clean_topic_tag(tag) -> str | None:
+    """スレッズのトピックタグに使えない文字（ピリオド・&・空白・先頭の#）を除く。50字まで"""
+    if not tag:
+        return None
+    tag = re.sub(r"[.&\s]", "", str(tag).lstrip("#"))[:50]
+    return tag or None
+
+
+def topic_tag_for(kind: str, facts: dict, config: dict) -> str | None:
+    """投稿に付けるトピックタグ。商品まとめはカテゴリ別の指定を優先する"""
+    tags = config.get("threads", {}).get("topic_tags") or {}
+    category = ((facts.get("products") or [{}])[0] or {}).get("category")
+    return clean_topic_tag((tags.get("categories") or {}).get(category) or tags.get(kind))
+
+
 def prepare(slot: str, config: dict, offline: bool = False, at: datetime | None = None) -> dict:
     """投稿の下書き（本文・画像・リンク用リプ）を作って drafts/ に保存する"""
     at = at or now(config)
@@ -318,6 +333,13 @@ def prepare(slot: str, config: dict, offline: bool = False, at: datetime | None 
             last_error = e
     else:
         raise last_error
+
+    # links: false の枠はリンク（リプ欄）を付けない。【PR】付きの投稿を1日1〜2件に抑えるため
+    if scfg.get("links") is False and replies:
+        replies = []
+        facts["リプ欄のリンク"] = "なし（本文でリプ欄やリンクに触れない）"
+        if facts.get("_card"):
+            facts["_card"]["cta"] = ""
 
     # 朝の日程は、画像ありと文字だけを日替わりで出して比べる（text_only: alternate）
     variant = "image"
@@ -335,6 +357,8 @@ def prepare(slot: str, config: dict, offline: bool = False, at: datetime | None 
     problems = writer.check_text(text, config.get("rules", {}), write_kind)
     if kind == "travel":
         problems += writer.check_travel_text(text)
+    if not replies and "リプ欄" in text:
+        problems.append("リンクがないのに本文でリプ欄に触れている")
     if problems:
         raise writer.RuleViolation(" / ".join(problems))
     if replies:
@@ -363,6 +387,7 @@ def prepare(slot: str, config: dict, offline: bool = False, at: datetime | None 
         "text": text, "image": image_rel, "replies": replies,
         "link_urls": re.findall(r"https?://\S+", "\n".join(replies)),
         "topic": facts.get("topic"),
+        "topic_tag": topic_tag_for(kind, facts, config),
         "auto": not (scfg.get("require_approval", False) or kind in scfg.get("require_approval_for", [])),
         "status": "pending",
         "variant": "image" if image_rel else "text",
@@ -395,12 +420,31 @@ def make_client(config: dict) -> ThreadsClient:
 
 
 # ---------- 投稿 ----------
+class QuietHours(RuntimeError):
+    """夜中なので公開しなかった（下書きは次の自動投稿で出る）"""
+
+
+def in_quiet_hours(config: dict, at: datetime | None = None) -> bool:
+    """rules.quiet_hours（例: [0, 7] … 0:00〜6:59）のあいだなら True。夜中の投稿はほとんど見られないため"""
+    hours = config.get("rules", {}).get("quiet_hours")
+    if not hours:
+        return False
+    start, end = hours
+    h = (at or now(config)).hour
+    return start <= h < end if start <= end else (h >= start or h < end)
+
+
 def publish(draft_id: str, config: dict, client: ThreadsClient | None = None,
             ig_client: instagram.InstagramClient | None = None) -> dict:
     path = DRAFTS_DIR / f"{draft_id}.json"
     draft = json.loads(path.read_text(encoding="utf-8"))
     if draft["status"] != "pending":
         raise ValueError(f"{draft_id} は {draft['status']} なので投稿しない")
+    if in_quiet_hours(config) and not draft.get("media_id"):
+        # 承認済みとして残し、次の自動投稿（朝の枠）で出す
+        draft["auto"] = True
+        path.write_text(json.dumps(draft, ensure_ascii=False, indent=2), encoding="utf-8")
+        raise QuietHours(f"{draft_id} は夜中なので、次の自動投稿（朝）で出します")
     client = client or make_client(config)
     base = config.get("threads", {}).get("image_base_url", "").rstrip("/")
 
@@ -411,9 +455,10 @@ def publish(draft_id: str, config: dict, client: ThreadsClient | None = None,
     media_id = draft.get("media_id")
     if not media_id:
         if draft.get("image") and base:
-            media_id = client.post_image(draft["text"], f"{base}/{draft['image']}")
+            media_id = client.post_image(draft["text"], f"{base}/{draft['image']}",
+                                         topic_tag=draft.get("topic_tag"))
         else:
-            media_id = client.post_text(draft["text"])
+            media_id = client.post_text(draft["text"], topic_tag=draft.get("topic_tag"))
         draft.update(media_id=media_id, reply_ids=[], published_at=now(config).isoformat())
         save()
     reply_ids = draft.setdefault("reply_ids", [])
@@ -468,6 +513,9 @@ class PublishFailed(RuntimeError):
 def publish_auto(config: dict, client: ThreadsClient | None = None) -> list[dict]:
     """承認不要の下書きをすべて投稿する。1つ失敗しても残りは投稿し、最後にまとめて失敗を知らせる"""
     done, failed = [], []
+    if in_quiet_hours(config):
+        print("夜中なので投稿しない（次の実行で出す）")
+        return done
     for d in list_drafts():
         if not d.get("auto"):
             continue

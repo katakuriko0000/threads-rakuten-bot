@@ -14,6 +14,8 @@ slots:
   morning:
     type: info
     require_approval: false
+    # リンク（リプ欄）を付けない＝【PR】なし。【PR】付きは夜と旅行の1日2件までにする（reports/account-analysis-20261208.md）
+    links: false
     # 画像ありの日と文字だけの日を交互にして、どちらが伸びるか比べる（週次レポートで「画像 あり/なし」に分かれる）
     text_only: alternate
   noon:
@@ -50,6 +52,16 @@ threads:
   # 画像カードを置く公開URL。公開リポジトリなら次の形にする（空なら文字だけの投稿になる）
   # 例: https://raw.githubusercontent.com/<GitHubユーザー名>/<リポジトリ名>/main/public
   image_base_url: "https://raw.githubusercontent.com/katakuriko0000/threads-rakuten-bot/main/public"
+  # 投稿に付けるトピックタグ（1投稿に1つ。ピリオド・&は使えない）。フォロワー外の人がトピックから見つけられる
+  topic_tags:
+    info: 楽天
+    question: 楽天
+    tips: ポイ活
+    travel: 楽天トラベル
+    roundup: 楽天市場
+    categories:          # 商品まとめは、商品のカテゴリでタグを変える
+      ふるさと納税: ふるさと納税
+      ふるさと納税で日用品: ふるさと納税
 
 # インスタグラム（画像付きの投稿を、スレッズに出すときに一緒に投稿する）
 #   Secrets に INSTAGRAM_ACCESS_TOKEN（と INSTAGRAM_USER_ID）を登録してから enabled: true に
@@ -84,6 +96,8 @@ rules:
   # 夜の商品まとめで、この日数のあいだに投稿した商品（と承認待ちの下書きの商品）は使わない。
   # 使える商品が2つ未満なら、同じ商品を出さずに見送る
   product_cooldown_days: 7
+  # この時間帯（時）は公開しない。承認がこの時間になったら、朝の自動投稿で出す。0時台の投稿は表示1〜2回だった
+  quiet_hours: [0, 7]
   # 体験談に見える表現は禁止（使っていない商品を「使った」と書かないため）
   banned_phrases:
     - 使ってみた
