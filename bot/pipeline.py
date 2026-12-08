@@ -119,6 +119,18 @@ def build_question(config: dict, at: datetime, rng=random) -> tuple[dict, list[d
     return {"topic": rng.choice(fresh), "今日": fmt_dt(at)}, [], []
 
 
+def recently_used_urls(at: datetime, days: int) -> set[str]:
+    """ここ days 日に投稿したリンクと、承認待ちの下書きのリンク"""
+    used = set()
+    for h in read_jsonl(HISTORY):
+        published = h.get("published_at")
+        if published and (at - datetime.fromisoformat(published)).days < days:
+            used.update(h.get("link_urls") or [])
+    for d in list_drafts():
+        used.update(d.get("link_urls") or [])
+    return used
+
+
 def build_roundup(config: dict, at: datetime, rng=random) -> tuple[dict, list[dict], list[str]]:
     products = sources.load_products()
     rcfg = config.get("rakuten", {})
@@ -128,11 +140,14 @@ def build_roundup(config: dict, at: datetime, rng=random) -> tuple[dict, list[di
                                            os.environ["RAKUTEN_ACCESS_KEY"], os.environ["RAKUTEN_AFFILIATE_ID"])
     if not products:
         raise LookupError("商品がない（content/products.yaml に追加するか、楽天APIを有効にしてください）")
-    used = {u for h in read_jsonl(HISTORY)[-20:] for u in h.get("link_urls", [])}
+    # 最近投稿した商品と、承認待ちの下書きに入っている商品は使わない（同じ3品が続かないように）
+    days = int(config.get("rules", {}).get("product_cooldown_days", 7))
+    used = recently_used_urls(at, days)
+    products = [p for p in products if p["affiliate_url"] not in used]
     pool, season = sources.seasonal_pool(products, tz(config), at, rng=rng)
-    if not pool:
-        raise LookupError("今の時期に使える商品がない（products.yaml と seasons.yaml を確認してください）")
-    picked = sources.pick_products(pool, used, n=3, rng=rng)
+    picked = sources.pick_products(pool, set(), n=3, rng=rng) if pool else []
+    if len(picked) < 2:
+        raise LookupError(f"ここ{days}日に投稿していない商品が足りない（content/products.yaml に商品を足してください）")
     facts, rows, lines = {"products": []}, [], []
     if season:
         facts["季節"] = season["name"]

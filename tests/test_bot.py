@@ -119,6 +119,40 @@ def test_prepare_roundup_needs_approval_and_has_links(sandbox, monkeypatch):
     assert "https://a.r10.to" not in d["text"]
 
 
+def _furusato(n):
+    return [{"name": f"返礼品{i}", "price": 9000, "category": "ふるさと納税", "affiliate_url": f"https://a.r10.to/f{i}"}
+            for i in range(n)]
+
+
+def test_roundup_does_not_repeat_recent_products(sandbox, monkeypatch):
+    # 12/5 に投稿した3品は、12/7 の夜には出さない（実際に同じ3品が続いた）
+    monkeypatch.setattr(sources, "load_products", lambda: _furusato(6))
+    pipeline.append_jsonl(pipeline.HISTORY, {"id": "old", "link_urls": [f"https://a.r10.to/f{i}" for i in range(3)],
+                                             "published_at": "2026-12-05T22:00:00+09:00"})
+    d = pipeline.prepare("night", load_config(), offline=True, at=datetime(2026, 12, 7, 22, tzinfo=JST))
+    assert set(d["link_urls"]) == {f"https://a.r10.to/f{i}" for i in range(3, 6)}
+
+
+def test_roundup_skips_when_only_recent_products_are_left(sandbox, monkeypatch):
+    monkeypatch.setattr(sources, "load_products", lambda: _furusato(4))
+    pipeline.append_jsonl(pipeline.HISTORY, {"id": "old", "link_urls": [f"https://a.r10.to/f{i}" for i in range(3)],
+                                             "published_at": "2026-12-05T22:00:00+09:00"})
+    with pytest.raises(LookupError, match="投稿していない商品が足りない"):
+        pipeline.prepare("night", load_config(), offline=True, at=datetime(2026, 12, 7, 22, tzinfo=JST))
+    # 1週間たてば、また使える
+    d = pipeline.prepare("night", load_config(), offline=True, at=datetime(2026, 12, 13, 22, tzinfo=JST))
+    assert len(d["link_urls"]) >= 2
+
+
+def test_roundup_avoids_products_in_pending_drafts(sandbox, monkeypatch):
+    # 承認待ちの夜の下書きがあるうちに次の夜の下書きができても、同じ商品にしない
+    monkeypatch.setattr(sources, "load_products", lambda: _furusato(6))
+    config = load_config()
+    first = pipeline.prepare("night", config, offline=True, at=datetime(2026, 12, 6, 22, tzinfo=JST))
+    second = pipeline.prepare("night", config, offline=True, at=datetime(2026, 12, 7, 22, tzinfo=JST))
+    assert not set(first["link_urls"]) & set(second["link_urls"])
+
+
 def test_prepare_roundup_without_products_is_skipped(sandbox, monkeypatch):
     monkeypatch.setattr(sources, "load_products", lambda: [])
     with pytest.raises(LookupError):
