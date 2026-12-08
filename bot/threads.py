@@ -103,6 +103,19 @@ class ThreadsClient:
         self.wait_ready(cid)
         return self.publish(cid)
 
+    def followers_count(self) -> int | None:
+        """アカウントのフォロワー数。取れなければ None（権限がないときなど）"""
+        try:
+            data = self._request("GET", f"{self.user_id}/threads_insights", {"metric": "followers_count"})
+        except ThreadsError as e:
+            print(f"フォロワー数が取れなかった: {e}")
+            return None
+        for m in data.get("data", []):
+            if m.get("name") == "followers_count":
+                value = (m.get("total_value") or {}).get("value")
+                return int(value) if value is not None else None
+        return None
+
     def insights(self, media_id: str) -> dict:
         """自分の投稿の数字（表示回数・いいね・リプなど）を取る"""
         data = self._request("GET", f"{media_id}/insights",

@@ -18,6 +18,8 @@ from .threads import ThreadsClient, ThreadsError
 WEEKDAYS = "月火水木金土日"
 HISTORY = DATA_DIR / "history.jsonl"
 INSIGHTS = DATA_DIR / "insights.json"
+ACCOUNT = DATA_DIR / "account.json"          # 日ごとのフォロワー数（週次の集計で記録）
+PROGRESS_FILE = None                          # 楽天アフィリエイトの数字（content/progress.yaml）。テストで差し替える
 LINKS_PAGE = ROOT / "docs" / "index.html"
 
 
@@ -253,8 +255,77 @@ def build_tips(config: dict, at: datetime, rng=random) -> tuple[dict, list[dict]
     return facts, [], replies
 
 
+KIND_LABELS = {"info": "セール日程", "question": "問いかけ", "roundup": "商品まとめ",
+               "travel": "旅行", "tips": "お得ワザ", "progress": "運営記録"}
+
+
+def _published(h: dict, zone) -> datetime | None:
+    try:
+        return datetime.fromisoformat(h.get("published_at") or "")
+    except ValueError:
+        try:
+            return datetime.fromisoformat(h["published_at"][:10]).replace(tzinfo=zone)
+        except (KeyError, ValueError):
+            return None
+
+
+def build_progress(config: dict, at: datetime, rng=random) -> tuple[dict, list[dict], list[str]]:
+    """週1回の運営記録。投稿の数字（insights.json）・フォロワー数（account.json）・楽天の数字（content/progress.yaml）から作る。
+    数字はすべて実際に取れたものだけを使う"""
+    zone = tz(config)
+    history = [h for h in read_jsonl(HISTORY) if h.get("kind") != "progress"]
+    metrics = json.loads(INSIGHTS.read_text(encoding="utf-8")) if INSIGHTS.exists() else {}
+    dated = [(d, h) for h in history if (d := _published(h, zone))]
+    if not dated:
+        raise LookupError("まだ投稿の記録がない")
+    start = min(d for d, _ in dated)
+    week_ago, two_weeks_ago = at - timedelta(days=7), at - timedelta(days=14)
+    week = [(h, metrics[h["media_id"]]) for d, h in dated if week_ago <= d <= at and h.get("media_id") in metrics]
+    if len(week) < 3:
+        raise LookupError("今週の数字が3投稿分そろっていない（週次の集計のあとに作る）")
+
+    def total(rows, key):
+        return sum(m.get(key, 0) for _, m in rows)
+
+    # 返信は、リンクを付けた投稿だと自分のリプが1件入っているので除く
+    replies = sum(max(0, m.get("replies", 0) - (1 if h.get("link_urls") else 0)) for h, m in week)
+    by_kind: dict[str, list[int]] = {}
+    for h, m in week:
+        by_kind.setdefault(h["kind"], []).append(m.get("views", 0))
+    best_kind = max(by_kind.items(), key=lambda kv: sum(kv[1]) / len(kv[1]))
+    best_post, best_m = max(week, key=lambda hm: hm[1].get("views", 0))
+    facts = {
+        "開始からの日数": (at.date() - start.date()).days + 1,
+        "今週": {"投稿数": len(week), "表示": total(week, "views"), "いいね": total(week, "likes"),
+                 "返信（自分のリンクを除く）": replies},
+        "いちばん見られた種類": {"種類": KIND_LABELS.get(best_kind[0], best_kind[0]),
+                                 "1投稿あたりの表示": round(sum(best_kind[1]) / len(best_kind[1]))},
+        "いちばん見られた投稿": {"種類": KIND_LABELS.get(best_post["kind"], best_post["kind"]),
+                                 "書き出し": writer.strip_pr(best_post["text"]).splitlines()[0][:40],
+                                 "表示": best_m.get("views", 0)},
+    }
+    last = [(h, metrics[h["media_id"]]) for d, h in dated
+            if two_weeks_ago <= d < week_ago and h.get("media_id") in metrics]
+    if len(last) >= 3:
+        facts["先週"] = {"投稿数": len(last), "表示": total(last, "views"), "いいね": total(last, "likes")}
+    followers = json.loads(ACCOUNT.read_text(encoding="utf-8")) if ACCOUNT.exists() else {}
+    if followers:
+        latest = max(followers)
+        facts["フォロワー"] = followers[latest]
+        before = [d for d in followers if d <= (at - timedelta(days=7)).date().isoformat()]
+        if before:
+            facts["フォロワー（1週間前）"] = followers[max(before)]
+    progress_path = PROGRESS_FILE or sources.CONTENT_DIR / "progress.yaml"
+    rak = (sources.load_yaml(progress_path).get("rakuten") or {}) if progress_path.exists() else {}
+    as_of = rak.get("as_of")
+    if as_of and (at.date() - (as_of if hasattr(as_of, "year") else datetime.fromisoformat(str(as_of)).date())).days <= 9:
+        facts["楽天アフィリエイト（直近7日）"] = {k: rak[k] for k in ("クリック", "売上件数") if k in rak}
+    facts["topic"] = f"運営記録{at:%Y%m%d}"
+    return facts, [], []
+
+
 BUILDERS = {"info": build_info, "question": build_question, "roundup": build_roundup,
-            "travel": build_travel, "tips": build_tips}
+            "travel": build_travel, "tips": build_tips, "progress": build_progress}
 
 
 def choose_kind(scfg: dict, at: datetime) -> list[str]:
@@ -588,6 +659,12 @@ def collect_insights(config: dict, client: ThreadsClient | None = None, report_d
             metrics[h["media_id"]] = client.insights(h["media_id"])
     INSIGHTS.parent.mkdir(parents=True, exist_ok=True)
     INSIGHTS.write_text(json.dumps(metrics, ensure_ascii=False, indent=2), encoding="utf-8")
+    # フォロワー数を日ごとに残す（運営記録で「1週間で何人増えたか」に使う）
+    followers = client.followers_count() if hasattr(client, "followers_count") else None
+    if followers is not None:
+        account = json.loads(ACCOUNT.read_text(encoding="utf-8")) if ACCOUNT.exists() else {}
+        account[now(config).date().isoformat()] = followers
+        ACCOUNT.write_text(json.dumps(account, ensure_ascii=False, indent=2, sort_keys=True), encoding="utf-8")
 
     lines = [f"# 週次レポート {now(config):%Y-%m-%d}", "", "## 種類・時間帯ごとの平均", "",
              "| 枠 | 種類 | 画像 | 投稿数 | 表示 | いいね | リプ |", "|---|---|---|---|---|---|---|"]

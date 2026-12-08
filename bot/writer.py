@@ -60,6 +60,16 @@ KIND_INSTRUCTIONS["tips"] = (
     "最後は『みんなは知ってた？』のような問いかけで締める。"
 )
 
+KIND_INSTRUCTIONS["progress"] = (
+    "週1回の運営記録。楽天アフィリエイトや楽天ROOMを始めたばかりの仲間に向けて、このアカウントの正直な数字を報告する。"
+    "1行目は『しょうかいマン、開始◯日目の記録📝』のように、事実の『開始からの日数』を使う。"
+    "事実の数字（今週の投稿数・表示・いいね・返信・フォロワー・楽天のクリックや売上）から2〜3個を選び、文でつないで書く（箇条書きにしない）。"
+    "数字が小さくても0でも、そのまま書く。盛らない、言い訳しない。"
+    "事実の『いちばん見られた種類』や『いちばん見られた投稿』から、わかったことを1つだけ短く書く。"
+    "最後は同じように頑張っている人への問いかけで締める（例:『同じく始めたばかりの人、今週どうだった？』）。"
+    "商品の宣伝やリンクの話はしない。商品を使った・買った話はしない。本文は5行・200文字くらいまで。"
+)
+
 OUTPUT_SCHEMA = {
     "type": "object",
     "properties": {
@@ -83,6 +93,8 @@ def body_limit(kind: str, rules: dict) -> int:
     """本文の目安の上限（【PR】を除く）。日程を並べる文字だけの投稿は長めにしてよい"""
     if kind == "info_text":
         return int(rules.get("body_max_chars_list", 400))
+    if kind == "progress":
+        return int(rules.get("body_max_chars_progress", 250))
     return int(rules.get("body_max_chars", 150))
 
 
@@ -218,6 +230,16 @@ def write_offline(kind: str, facts: dict) -> dict:
                 tag += f"（{e['status']}）"
             lines.append(f"{e['start']}〜{e['end']}　{e['name']}{tag}")
         return {"text": "楽天のイベント、メモしておいた📝\n\n" + "\n".join(lines) + "\n\nどれで買う予定？", "card_title": ""}
+    if kind == "progress":
+        week = facts.get("今週", {})
+        best = facts.get("いちばん見られた種類") or {}
+        lesson = f"いちばん見られたのは{best['種類']}の投稿でした。" if best else ""
+        return {
+            "text": f"しょうかいマン、開始{facts.get('開始からの日数', '?')}日目の記録📝\n\n"
+                    f"今週は{week.get('投稿数', 0)}投稿で、表示は合計{week.get('表示', 0)}回、いいねは{week.get('いいね', 0)}でした。{lesson}\n\n"
+                    "同じく始めたばかりの人、今週どうだった？",
+            "card_title": "",
+        }
     if kind == "travel":
         return {
             "text": f"え、これ知ってた？\n\n{facts.get('title', '')}\n\n条件と口コミは画像とリプ欄に👇\n冬休み、どこ行く？",

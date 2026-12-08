@@ -31,12 +31,19 @@ jobs:
           THREADS_USER_ID: ${{ secrets.THREADS_USER_ID }}
         run: python -m bot insights
 
+      # 集めた数字から、週1回の運営記録の下書きを作る（承認制。失敗してもトークン延長は続ける）
+      - name: 運営記録の下書きを作る
+        continue-on-error: true
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: python -m bot prepare --slot progress
+
       - name: レポートを保存
         run: |
           git config user.name "threads-bot"
           git config user.email "threads-bot@users.noreply.github.com"
-          git add data reports
-          git diff --cached --quiet || (git commit -m "週次レポートを追加" && git pull --rebase -q && git push)
+          git add data reports drafts
+          git diff --cached --quiet || (git commit -m "週次レポートと運営記録の下書きを追加" && git pull --rebase -q && git push)
 
       # トークン延長（任意）: Secrets に GH_PAT（このリポジトリの Secrets を書き換えられるトークン）を
       # 登録したときだけ動く。登録しない場合は 50 日ごとに手でトークンを貼り替える

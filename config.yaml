@@ -33,6 +33,12 @@ slots:
     # 楽天トラベルのお得情報（content/travel.yaml）。文章の質を確かめるまでは承認制
     type: travel
     require_approval: true
+  progress:
+    # 週1回の運営記録（月曜の週次の集計のあとに下書きを作る）。正直な数字を、アフィリエイト仲間に向けて報告する。
+    # 同じようなアカウントの分析で、実績報告がいちばん反応が多かった（reports/peer-accounts-20261208.md）
+    type: progress
+    links: false  # 【PR】もリンクも付けない
+    require_approval: true
   tips:
     # 手動で動かすとき用（定時実行はなし）。お得ワザの下書きを1つ作る
     type: tips
@@ -62,6 +68,7 @@ threads:
     tips: ポイ活
     travel: 楽天トラベル
     roundup: 楽天市場
+    progress: 楽天アフィリエイト
     categories:          # 商品まとめは、商品のカテゴリでタグを変える
       ふるさと納税: ふるさと納税
       ふるさと納税で日用品: ふるさと納税
@@ -96,6 +103,7 @@ rules:
   max_chars: 450            # スレッズの上限は500字。最後に付ける【PR】表記の分を残す
   body_max_chars: 150       # 本文の目安（【PR】を除く）。伸びている投稿は1〜3行が多い
   body_max_chars_list: 400  # 文字だけで日程を並べる朝の投稿の上限
+  body_max_chars_progress: 250  # 週1回の運営記録の上限
   # 夜の商品まとめで、この日数のあいだに投稿した商品（と承認待ちの下書きの商品）は使わない。
   # 使える商品が2つ未満なら、同じ商品を出さずに見送る
   product_cooldown_days: 7

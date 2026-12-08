@@ -22,6 +22,8 @@ def sandbox(tmp_path, monkeypatch):
     monkeypatch.setattr(pipeline, "HISTORY", tmp_path / "data" / "history.jsonl")
     monkeypatch.setattr(pipeline, "INSIGHTS", tmp_path / "data" / "insights.json")
     monkeypatch.setattr(pipeline, "LINKS_PAGE", tmp_path / "docs" / "index.html")
+    monkeypatch.setattr(pipeline, "ACCOUNT", tmp_path / "data" / "account.json")
+    monkeypatch.setattr(pipeline, "PROGRESS_FILE", tmp_path / "progress.yaml")
     return tmp_path
 
 
@@ -752,3 +754,69 @@ def test_wait_is_skipped_when_window_is_far(sandbox, monkeypatch):
     waits = []
     pipeline.wait_for_window(config, 25, waits.append)
     assert waits == []  # 2時間先なので待たない
+
+
+# ---------- 週1回の運営記録 ----------
+def _history_with_metrics(sandbox, days=(1, 2, 3, 4, 9, 10, 11)):
+    """12/14 から見て days 日前の投稿と、その数字を作る"""
+    rows, metrics = [], {}
+    kinds = ["question", "info", "roundup", "travel"]
+    for i, d in enumerate(days):
+        mid = f"m{i}"
+        k = kinds[i % 4]
+        rows.append({"id": f"d{i}", "slot": "x", "kind": k, "text": f"{k}の書き出し{i}\n\n【PR】リプ欄は楽天アフィリエイトのリンクです",
+                     "link_urls": ["https://a.r10.to/x"] if k != "question" else [], "media_id": mid,
+                     "published_at": (datetime(2026, 12, 14, 9, tzinfo=JST) - timedelta(days=d)).isoformat()})
+        metrics[mid] = {"views": 10 * (i + 1) if k == "question" else 3, "likes": 1 if k == "question" else 0,
+                        "replies": 1 if k != "question" else 2}
+    (sandbox / "data").mkdir(parents=True, exist_ok=True)
+    pipeline.HISTORY.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n", encoding="utf-8")
+    pipeline.INSIGHTS.write_text(json.dumps(metrics), encoding="utf-8")
+
+
+def test_progress_facts_use_real_numbers(sandbox):
+    _history_with_metrics(sandbox)
+    pipeline.ACCOUNT.write_text(json.dumps({"2026-12-07": 3, "2026-12-14": 12}), encoding="utf-8")
+    pipeline.PROGRESS_FILE.write_text("rakuten:\n  as_of: 2026-12-13\n  クリック: 4\n  売上件数: 0\n", encoding="utf-8")
+    at = datetime(2026, 12, 14, 10, tzinfo=JST)
+    facts, rows, replies = pipeline.build_progress(load_config(), at)
+    assert facts["開始からの日数"] == 12  # 12/3 から数えて12日目
+    assert facts["今週"] == {"投稿数": 4, "表示": 10 + 3 + 3 + 3, "いいね": 1, "返信（自分のリンクを除く）": 2}
+    assert facts["いちばん見られた種類"]["種類"] == "問いかけ"
+    assert facts["フォロワー"] == 12 and facts["フォロワー（1週間前）"] == 3
+    assert facts["楽天アフィリエイト（直近7日）"] == {"クリック": 4, "売上件数": 0}
+    assert facts["先週"]["投稿数"] == 3
+    assert rows == [] and replies == []  # 画像もリンクもなし
+
+
+def test_progress_skips_old_rakuten_numbers_and_needs_data(sandbox):
+    _history_with_metrics(sandbox)
+    pipeline.PROGRESS_FILE.write_text("rakuten:\n  as_of: 2026-11-30\n  クリック: 50\n", encoding="utf-8")
+    facts, _, _ = pipeline.build_progress(load_config(), datetime(2026, 12, 14, 10, tzinfo=JST))
+    assert "楽天アフィリエイト（直近7日）" not in facts and "フォロワー" not in facts
+    with pytest.raises(LookupError):  # 2か月後は今週の投稿がない
+        pipeline.build_progress(load_config(), datetime(2027, 2, 14, tzinfo=JST))
+
+
+def test_progress_draft_has_no_pr_and_needs_approval(sandbox):
+    _history_with_metrics(sandbox)
+    d = pipeline.prepare("progress", load_config(), offline=True, at=datetime(2026, 12, 14, 10, tzinfo=JST))
+    assert d["kind"] == "progress" and d["auto"] is False
+    assert "【PR】" not in d["text"] and d["replies"] == [] and d["image"] is None
+    assert "開始12日目" in d["text"] and d["topic_tag"] == "楽天アフィリエイト"
+
+
+def test_insights_records_followers(sandbox):
+    _history_with_metrics(sandbox)
+
+    class Fake(FakeSession):
+        def request(self, method, url, params, timeout):
+            self.calls.append((method, url, dict(params)))
+            if url.endswith("/threads_insights"):
+                return FakeResponse({"data": [{"name": "followers_count", "total_value": {"value": 7}}]})
+            if url.endswith("/insights"):
+                return FakeResponse({"data": [{"name": "views", "values": [{"value": 5}]}]})
+            return super().request(method, url, params, timeout)
+
+    pipeline.collect_insights(load_config(), ThreadsClient("T", session=Fake()), report_dir=sandbox / "reports")
+    assert json.loads(pipeline.ACCOUNT.read_text(encoding="utf-8")) == {"2026-12-08": 7}
