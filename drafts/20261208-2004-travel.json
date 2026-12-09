@@ -14,6 +14,11 @@
   "topic": null,
   "topic_tag": "楽天トラベル",
   "auto": false,
-  "status": "pending",
-  "variant": "image"
+  "status": "published",
+  "variant": "image",
+  "media_id": "18644789368039476",
+  "reply_ids": [
+    "18165186208566588"
+  ],
+  "published_at": "2026-12-09T13:52:12.914851+09:00"
 }
