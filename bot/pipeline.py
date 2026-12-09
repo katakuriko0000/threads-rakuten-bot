@@ -505,6 +505,16 @@ class OutsideWindow(Deferred):
     """枠の公開時間（publish_window）の外なので、その時間の自動投稿に回した"""
 
 
+class NotYet(Deferred):
+    """公開日（publish_on）より前なので、その日の自動投稿に回した"""
+
+
+def before_publish_on(draft: dict, at: datetime) -> bool:
+    """下書きに公開日（publish_on: YYYY-MM-DD）があり、まだその日になっていないか"""
+    day = draft.get("publish_on")
+    return bool(day) and at.date().isoformat() < str(day)
+
+
 def publish_window(config: dict, draft: dict) -> list[int] | None:
     """枠ごとの公開時間（例: [20, 21] … 20:00〜20:59）。指定がなければ None"""
     return (config.get("slots", {}).get(draft.get("slot")) or {}).get("publish_window")
@@ -535,6 +545,10 @@ def publish(draft_id: str, config: dict, client: ThreadsClient | None = None,
         draft["auto"] = True
         path.write_text(json.dumps(draft, ensure_ascii=False, indent=2), encoding="utf-8")
         raise QuietHours(f"{draft_id} は夜中なので、次の自動投稿（朝）で出します")
+    if not draft.get("media_id") and before_publish_on(draft, now(config)):
+        draft["auto"] = True
+        path.write_text(json.dumps(draft, ensure_ascii=False, indent=2), encoding="utf-8")
+        raise NotYet(f"{draft_id} は {draft['publish_on']} に出す下書きなので、その日の自動投稿で出します")
     window = publish_window(config, draft)
     if not draft.get("media_id") and not in_window(window, now(config)):
         draft["auto"] = True
@@ -634,6 +648,9 @@ def publish_auto(config: dict, client: ThreadsClient | None = None, wait_minutes
         wait_for_window(config, wait_minutes, sleep)
     for d in list_drafts():
         if not d.get("auto"):
+            continue
+        if not d.get("media_id") and before_publish_on(d, now(config)):
+            print(f"{d['id']} は {d['publish_on']} に出すので、今回は見送る")
             continue
         window = publish_window(config, d)
         if not d.get("media_id") and not in_window(window, now(config)):

@@ -15,7 +15,8 @@
   ],
   "topic": null,
   "topic_tag": "ふるさと納税",
-  "auto": false,
+  "auto": true,
   "status": "pending",
-  "variant": "image"
+  "variant": "image",
+  "publish_on": "2026-12-10"
 }

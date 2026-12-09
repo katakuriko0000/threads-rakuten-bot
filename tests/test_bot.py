@@ -893,3 +893,20 @@ def test_write_with_claude_polishes_first_line():
     result = writer.write_with_claude("info", {"end": "12/11"}, load_config(), client=fake)
     assert result["text"].splitlines()[0] == "スーパーSALE、12/11で終わるって知ってた？"
     assert len(fake.calls) == 2 and fake.calls[1]["system"] == writer.POLISH_PROMPT
+
+
+# ---------- 公開日（publish_on）で翌日に回す ----------
+def test_publish_on_holds_draft_until_that_day(sandbox, monkeypatch):
+    config = load_config()
+    d = _night_draft(monkeypatch, config)
+    path = pipeline.DRAFTS_DIR / f"{d['id']}.json"
+    d.update(auto=True, publish_on="2026-12-09")
+    path.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+    fake = FakeSession()
+    monkeypatch.setattr(pipeline, "now", lambda c: datetime(2026, 12, 8, 20, 30, tzinfo=JST))
+    assert pipeline.publish_auto(config, _client(fake)) == [] and fake.calls == []  # 当日の夜でも出さない
+    with pytest.raises(pipeline.NotYet):  # 手で承認しても出さない
+        pipeline.publish(d["id"], config, _client(fake))
+    assert fake.calls == []
+    monkeypatch.setattr(pipeline, "now", lambda c: datetime(2026, 12, 9, 20, 30, tzinfo=JST))
+    assert [x["id"] for x in pipeline.publish_auto(config, _client(fake))] == [d["id"]]  # 翌日の20時台に出る
