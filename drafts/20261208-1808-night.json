@@ -15,7 +15,7 @@
   ],
   "topic": null,
   "topic_tag": "楽天市場",
-  "auto": false,
+  "auto": true,
   "status": "pending",
   "variant": "image"
 }
