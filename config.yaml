@@ -54,6 +54,9 @@ cards:
 claude:
   model: claude-opus-5-5
   effort: low
+  # 書いたあとに1行目だけを磨き直す（5案を作って採点し、いちばん強い案に差し替える）
+  polish_first_line: true
+  polish_effort: medium
 
 # スレッズ
 threads:
@@ -103,6 +106,7 @@ rakuten:
 rules:
   max_chars: 450            # スレッズの上限は500字。最後に付ける【PR】表記の分を残す
   body_max_chars: 150       # 本文の目安（【PR】を除く）。伸びている投稿は1〜3行が多い
+  first_line_max_chars: 28  # 1行目の上限。フィードで1行に収まり、手が止まる一言にする
   body_max_chars_list: 400  # 文字だけで日程を並べる朝の投稿の上限
   body_max_chars_progress: 250  # 週1回の運営記録の上限
   # 夜の商品まとめで、この日数のあいだに投稿した商品（と承認待ちの下書きの商品）は使わない。

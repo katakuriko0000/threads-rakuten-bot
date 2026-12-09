@@ -589,10 +589,11 @@ def test_variant_is_recorded_in_history(sandbox, monkeypatch):
 
 def test_body_length_rule():
     rules = load_config()["rules"]
-    assert writer.check_text("【PR】\n" + "あ" * 140, rules, "roundup") == []
-    assert writer.check_text("あ" * 200, rules, "roundup")  # 長すぎる
-    assert writer.check_text("あ" * 300, rules, "info_text") == []  # 日程を並べる投稿は長くてよい
-    assert writer.check_text("あ" * 200, rules) == []  # 種類を指定しなければ全体の上限だけ
+    head = "え、これ知ってた？\n"  # 1行目は短い一言（1行目の長さは別のテストで見る）
+    assert writer.check_text("【PR】\n" + head + "あ" * 130, rules, "roundup") == []
+    assert writer.check_text(head + "あ" * 200, rules, "roundup")  # 長すぎる
+    assert writer.check_text(head + "あ" * 300, rules, "info_text") == []  # 日程を並べる投稿は長くてよい
+    assert writer.check_text(head + "あ" * 200, rules) == []  # 種類を指定しなければ全体の上限だけ
 
 
 def test_offline_texts_are_short(sandbox, monkeypatch):
@@ -830,3 +831,65 @@ def test_insights_records_followers(sandbox):
 
     pipeline.collect_insights(load_config(), ThreadsClient("T", session=Fake()), report_dir=sandbox / "reports")
     assert json.loads(pipeline.ACCOUNT.read_text(encoding="utf-8")) == {"2026-12-08": 7}
+
+
+# ---------- 1行目の校正 ----------
+class FakeClaude:
+    """Claude API の代わり。渡した JSON を順に返す"""
+
+    def __init__(self, *payloads):
+        self.payloads = list(payloads)
+        self.calls = []
+        self.beta = self
+        self.messages = self
+
+    def create(self, **kwargs):
+        self.calls.append(kwargs)
+        payload = self.payloads.pop(0)
+        block = type("Block", (), {"type": "text", "text": json.dumps(payload, ensure_ascii=False)})()
+        return type("Resp", (), {"content": [block], "stop_reason": "end_turn"})()
+
+
+def test_first_line_check_rejects_weak_openers():
+    rules = load_config()["rules"]
+    assert writer.check_first_line("こんにちは！今日もお得情報です\n続き", rules)
+    assert writer.check_first_line("【まとめ】楽天のセール\n続き", rules)
+    assert writer.check_first_line("3,490円で骨取りさば1kg\n続き", rules)
+    assert writer.check_first_line("あ" * 40 + "\n続き", rules)
+    assert writer.check_first_line("え、まだエントリーしてない？\n続き", rules) == []
+
+
+def test_polish_picks_strongest_valid_line():
+    text = "楽天のセールのお知らせです\nスーパーSALEは12/11 1:59まで。\nみんな何買う？"
+    fake = FakeClaude({"candidates": [
+        {"line": "知らないと損、99%の人が見落とすやつ", "hook": "損得", "score": 9},  # 99 は事実にないので使わない
+        {"line": "スーパーSALE、あと2日で終わるよ", "hook": "締切", "score": 8},       # 2 も事実にない
+        {"line": "え、スーパーSALEもう終わるの？", "hook": "問い", "score": 7},
+    ], "best": 0})
+    out = writer.polish_first_line(text, "info", {"end": "12/11 1:59"}, load_config(), client=fake)
+    assert out.splitlines()[0] == "え、スーパーSALEもう終わるの？"
+    assert out.splitlines()[1:] == text.splitlines()[1:]  # 2行目以降は変えない
+
+
+def test_polish_keeps_original_when_api_fails():
+    class Broken:
+        beta = messages = None
+
+        def __init__(self):
+            self.beta = self
+            self.messages = self
+
+        def create(self, **kwargs):
+            raise RuntimeError("API が落ちた")
+
+    text = "え、これ知ってた？\n続き"
+    assert writer.polish_first_line(text, "info", {}, load_config(), client=Broken()) == text
+
+
+def test_write_with_claude_polishes_first_line():
+    draft = {"text": "楽天のイベントをまとめました\nスーパーSALEは12/11まで。\nどれで買う？", "card_title": "楽天のイベント"}
+    polish = {"candidates": [{"line": "スーパーSALE、12/11で終わるって知ってた？", "hook": "締切", "score": 9}], "best": 0}
+    fake = FakeClaude(draft, polish)
+    result = writer.write_with_claude("info", {"end": "12/11"}, load_config(), client=fake)
+    assert result["text"].splitlines()[0] == "スーパーSALE、12/11で終わるって知ってた？"
+    assert len(fake.calls) == 2 and fake.calls[1]["system"] == writer.POLISH_PROMPT

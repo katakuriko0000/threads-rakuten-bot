@@ -8,6 +8,15 @@ SYSTEM_PROMPT = """\
 あなたは Threads（スレッズ）で「楽天のお得情報（食品・日用品・ふるさと納税・楽天トラベル）」を発信するアカウントの投稿担当です。
 読者は20〜40代の、楽天で日用品や食品をまとめ買いする人です。
 
+# いちばん大事: 1行目
+フィードでは1行目しか読まれない。1行目で手が止まらなければ、残りは誰にも読まれない。1行目に一番力を使う。
+- 1行目だけで意味が通じ、続きが気になる一言にする。25文字くらいまで（長くても28文字）
+- 次のどれかの型を使う: 意外な事実や数字（事実にあるものだけ）／損得（「知らないと損」「まだ間に合う」）／読者への直接の問い（「まだエントリーしてない？」）／
+  共感・本音（「スレッズって、本当に難しい…」）／対比（「安い順に並べたら、逆だった」）／締切の焦り（「あと2日で終わるやつ」）
+- 読者を主語にするか、話しかける口調にする。「〜を紹介します」「お知らせです」のような説明から入らない
+- あいさつ（こんにちは・おはよう）、「今日は」「本日は」、【】の見出し、値段やスペックから書き始めない
+- 1行目で言い切らず、2行目以降を読みたくなる余白を残す（答えや結論は2行目以降に）
+
 # 伸びる投稿の型（実際のスレッズの分析から）
 - 1行目で手を止めさせる。感情や意外さから入る（例:「え、まだエントリーしてない？」「知らないと損するやつ」）。値段やスペックから書き始めない
 - 本文は2〜4行。【PR】を除いて120文字くらいまで（伸びている投稿は1〜3行が多い）
@@ -62,7 +71,8 @@ KIND_INSTRUCTIONS["tips"] = (
 
 KIND_INSTRUCTIONS["progress"] = (
     "週1回の運営記録。楽天アフィリエイトや楽天ROOMを始めたばかりの仲間に向けて、このアカウントの正直な数字を報告する。"
-    "1行目は『しょうかいマン、開始◯日目の記録📝』のように、事実の『開始からの日数』を使う。"
+    "1行目は、事実の『開始からの日数』を入れたうえで、数字か本音で手を止める一言にする"
+    "（例:『開始12日目、いいねはまだ1つです…』『開始12日目、表示が初めて100を超えた』）。"
     "事実の数字（今週の投稿数・表示・いいね・返信・フォロワー・楽天のクリックや売上）から2〜3個を選び、文でつないで書く（箇条書きにしない）。"
     "数字が小さくても0でも、そのまま書く。盛らない、言い訳しない。"
     "事実の『いちばん見られた種類』や『いちばん見られた投稿』から、わかったことを1つだけ短く書く。"
@@ -118,7 +128,151 @@ def check_text(text: str, rules: dict, kind: str | None = None) -> list[str]:
             problems.append(f"禁止表現「{phrase}」が入っている")
     if not text.strip():
         problems.append("本文が空")
+    problems += check_first_line(text, rules)
     return problems
+
+
+# 1行目に使わない書き出し（説明やあいさつから入ると、フィードで手が止まらない）
+WEAK_OPENERS = ("こんにちは", "こんばんは", "おはよう", "今日は", "本日は", "皆さん", "みなさん", "【",
+                "ご紹介", "紹介します", "お知らせ", "PR", "楽天市場で", "今回は")
+
+
+def first_line(text: str) -> str:
+    """広告の表示を除いた本文の1行目"""
+    lines = [line for line in strip_pr(text).splitlines() if line.strip()]
+    return lines[0].strip() if lines else ""
+
+
+def check_first_line(text: str, rules: dict) -> list[str]:
+    """1行目が、フィードで手を止める一言になっているか"""
+    line = first_line(text)
+    if not line:
+        return []
+    problems = []
+    limit = int(rules.get("first_line_max_chars", 28))
+    if len(line) > limit:
+        problems.append(f"1行目が長い（{len(line)}文字）。{limit}文字以内の、手が止まる一言にする")
+    for w in WEAK_OPENERS:
+        if line.startswith(w):
+            problems.append(f"1行目が「{w}」で始まっている。説明やあいさつではなく、意外さ・損得・問い・本音から入る")
+            break
+    if re.match(r"^[\d,]+円", line):
+        problems.append("1行目が値段から始まっている。値段は2行目以降か画像に")
+    return problems
+
+
+# ---------- 1行目の校正 ----------
+POLISH_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "candidates": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "line": {"type": "string", "description": "1行目の案"},
+                    "hook": {"type": "string", "description": "使った型（意外な事実/損得/問い/本音/対比/締切）"},
+                    "score": {"type": "integer", "description": "手が止まる強さ 1〜10"},
+                },
+                "required": ["line", "hook", "score"],
+                "additionalProperties": False,
+            },
+        },
+        "best": {"type": "integer", "description": "いちばん強い案の番号（0始まり）"},
+    },
+    "required": ["candidates", "best"],
+    "additionalProperties": False,
+}
+
+POLISH_PROMPT = """\
+あなたは Threads（スレッズ）の投稿の校正担当です。仕事は1つだけ: 投稿の1行目を、フィードで指が止まる一言に磨くこと。
+フィードでは1行目しか読まれない。1行目で止まらなければ、2行目以降は誰にも読まれない。
+
+# 手順
+1. 今の1行目と本文全体、事実を読む
+2. 違う型で1行目の案を5つ作る。型: 意外な事実や数字／損得（知らないと損・まだ間に合う）／読者への直接の問い／本音・共感／対比（〜と思ったら逆だった）／締切の焦り
+3. それぞれを「スマホのフィードで流し見している20〜40代が、思わず指を止めるか」で1〜10点で採点する。今の1行目も同じ基準で比べる
+4. 今の1行目より明らかに強い案があれば、それを best にする。なければ今の1行目をそのまま候補に入れて best にしてよい
+
+# 守ること
+- 25文字くらいまで（長くても28文字）。1行目だけで意味が通じること
+- 数字・日付・商品名・倍率は、事実と本文にあるものだけ。新しい数字や約束を足さない
+- 2行目以降とつながること（2行目以降は変えない）。2行目と同じことを繰り返さない
+- 誇張しない（「絶対」「最安」「必ず得」は使わない）。体験談にしない（使った・食べた・買った・泊まった）
+- あいさつ・「今日は」・【】・値段から始めない。URL・「PR」・ハッシュタグは書かない
+- 絵文字は使っても1つまで
+"""
+
+_NUMBER = re.compile(r"\d[\d,.]*")
+
+
+def numbers_are_known(line: str, source: str) -> bool:
+    """1行目の数字が、本文か事実に出てくるものだけか（校正で数字を作らせない）"""
+    known = {n.replace(",", "") for n in _NUMBER.findall(source)}
+    return all(n.replace(",", "") in known for n in _NUMBER.findall(line))
+
+
+def replace_first_line(text: str, new_line: str) -> str:
+    lines = text.splitlines()
+    for i, line in enumerate(lines):
+        if line.strip() and not line.strip().startswith("【PR】"):
+            lines[i] = new_line
+            break
+    return "\n".join(lines)
+
+
+def polish_first_line(text: str, kind: str, facts: dict, config: dict, client=None) -> str:
+    """書いた投稿の1行目だけを、手が止まる一言に磨き直す。ルールに合う案がなければ元のまま返す"""
+    import anthropic
+
+    client = client or anthropic.Anthropic()
+    rules = config.get("rules", {})
+    ccfg = config.get("claude", {})
+    fact_json = json.dumps({k: v for k, v in facts.items() if not k.startswith("_")}, ensure_ascii=False, default=str)
+    prompt = "\n\n".join([
+        f"# 投稿の種類: {kind}",
+        f"# 今の1行目\n{first_line(text)}",
+        f"# 本文全体\n{strip_pr(text)}",
+        f"# 事実\n{fact_json}",
+    ])
+    try:
+        response = client.beta.messages.create(
+            model=ccfg.get("model", "claude-opus-5-5"),
+            max_tokens=3000,
+            betas=["server-side-fallback-2026-07-01"],
+            fallbacks="default",
+            output_config={
+                "effort": ccfg.get("polish_effort", ccfg.get("effort", "low")),
+                "format": {"type": "json_schema", "schema": POLISH_SCHEMA},
+            },
+            system=POLISH_PROMPT,
+            messages=[{"role": "user", "content": prompt}],
+        )
+        raw = next(b.text for b in response.content if b.type == "text")
+        result = json.loads(raw)
+    except Exception as e:  # 校正に失敗しても、元の投稿は出せるようにする
+        print(f"1行目の校正をとばした: {e}")
+        return text
+    cands = result.get("candidates") or []
+    best = result.get("best", 0)
+    # best を先に、あとは点数の高い順に試す
+    order = sorted(range(len(cands)), key=lambda i: (i != best, -int(cands[i].get("score", 0))))
+    source = strip_pr(text) + fact_json
+    for i in order:
+        line = (cands[i].get("line") or "").strip()
+        if not line or "\n" in line:
+            continue
+        if not numbers_are_known(line, source):
+            continue
+        new_text = replace_first_line(text, line)
+        problems = check_text(new_text, rules, kind)
+        if kind == "travel":
+            problems += check_travel_text(new_text)
+        if not problems:
+            if line != first_line(text):
+                print(f"1行目を校正: 「{first_line(text)}」→「{line}」（{cands[i].get('hook')}）")
+            return new_text
+    return text
 
 
 def check_travel_text(text: str) -> list[str]:
@@ -202,6 +356,9 @@ def write_with_claude(kind: str, facts: dict, config: dict, examples: list[str] 
         if kind == "travel":
             feedback += check_travel_text(result["text"])
         if not feedback:
+            # 書けたら、1行目だけをもう一度磨く（フィードで読まれるのは1行目だけなので）
+            if ccfg.get("polish_first_line", True):
+                result["text"] = polish_first_line(result["text"], kind, facts, config, client=client)
             return result
     raise RuleViolation("ルール違反が直らなかった: " + " / ".join(feedback))
 
