@@ -16,6 +16,11 @@
   "topic": null,
   "topic_tag": "楽天市場",
   "auto": true,
-  "status": "pending",
-  "variant": "image"
+  "status": "published",
+  "variant": "image",
+  "media_id": "17995704410862607",
+  "reply_ids": [
+    "17945184288393567"
+  ],
+  "published_at": "2026-12-09T20:46:33.839934+09:00"
 }
