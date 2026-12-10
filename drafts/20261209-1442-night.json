@@ -16,7 +16,12 @@
   "topic": null,
   "topic_tag": "ふるさと納税",
   "auto": true,
-  "status": "pending",
+  "status": "published",
   "variant": "image",
-  "publish_on": "2026-12-10"
+  "publish_on": "2026-12-10",
+  "media_id": "18024866051969577",
+  "reply_ids": [
+    "18086124686349386"
+  ],
+  "published_at": "2026-12-10T20:50:45.634175+09:00"
 }
