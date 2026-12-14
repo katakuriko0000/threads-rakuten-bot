@@ -421,11 +421,11 @@ products:
     affiliate_url: https://a.r10.to/hFIdjw
   - name: 宮崎県都城市 宮崎牛・黒毛和牛 選べる部位（500g〜・年内発送）
     category: ふるさと納税
-    price: 10500
+    price: 13000
     price_from: true
-    review_count: 6817
+    review_count: 6838
     review_average: 4.63
-    checked_at: 2026-12-12
+    checked_at: 2026-12-14
     item_url: https://item.rakuten.co.jp/f452025-miyakonojo/sku-n203/
     affiliate_url: https://a.r10.to/hg6aHg
   - name: 岩手県花巻市 厚切り牛タン 塩味（500g〜・2027年2月以降発送）
@@ -441,11 +441,11 @@ products:
   # --- ふるさと納税でお米（容量が選べるので単価は出さない） ---
   - name: 佐賀県上峰町 さがびより（容量・発送月が選べる・年内配送）
     category: ふるさと納税でお米
-    price: 6000
+    price: 4600
     price_from: true
-    review_count: 1800
+    review_count: 1814
     review_average: 4.64
-    checked_at: 2026-12-12
+    checked_at: 2026-12-14
     item_url: https://item.rakuten.co.jp/f413453-kamimine/b-670-as/
     affiliate_url: https://a.r10.to/h5MA6y
   - name: 茨城県つくばみらい市 コシヒカリ 令和8年産（5kg〜選べる）
@@ -549,3 +549,58 @@ products:
     checked_at: 2026-12-12
     item_url: https://item.rakuten.co.jp/kurashikenkou/310791/
     affiliate_url: https://a.r10.to/hFDhYt
+
+  # =====================================================================
+  # 2026-12-14 に追加（reports/rakuten-trends-20261214.md）。価格は同日に商品ページで確認
+  # =====================================================================
+
+  # --- ふるさと納税でお米 ---
+  - name: 熊本県高森町 阿蘇だわら 令和8年産（2kg〜選べる）
+    category: ふるさと納税でお米
+    price: 4000
+    price_from: true
+    review_count: 7538
+    review_average: 4.41
+    checked_at: 2026-12-14
+    item_url: https://item.rakuten.co.jp/f434281-takamori/078-566/
+    affiliate_url: https://a.r10.to/h5zhwg
+  - name: 福岡県赤村 夢つくし・ふくきらり 訳あり 令和8年産（2kg〜選べる）
+    category: ふるさと納税でお米
+    price: 3900
+    price_from: true
+    review_count: 4735
+    review_average: 4.46
+    checked_at: 2026-12-14
+    item_url: https://item.rakuten.co.jp/f406091-aka/3x2/
+    affiliate_url: https://a.r10.to/hg59GJ
+
+  # --- ふるさと納税 ---
+  - name: 北海道別海町 やわらか牛タン（400g〜選べる・厚切り／薄切り）
+    category: ふるさと納税
+    price: 7000
+    price_from: true
+    review_count: 4894
+    review_average: 4.53
+    checked_at: 2026-12-14
+    item_url: https://item.rakuten.co.jp/f016918-betsukai/ns0000020/
+    affiliate_url: https://a.r10.to/hPivZt
+
+  # --- 大掃除 ---
+  - name: 洗面台の排水口ヘアキャッチャー（口径3.7〜4.5cm対応）
+    category: 大掃除
+    price: 1040
+    price_from: true
+    review_count: 5582
+    review_average: 4.63
+    checked_at: 2026-12-14
+    item_url: https://item.rakuten.co.jp/kiroran/dl-xmt/
+    affiliate_url: https://a.r10.to/h5I4RR
+  - name: ほこり取りスポンジ（水洗いしてくり返し使える）
+    category: 大掃除
+    price: 1280
+    price_from: true
+    review_count: 1459
+    review_average: 4.35
+    checked_at: 2026-12-14
+    item_url: https://item.rakuten.co.jp/angelingg/ag-r-00180/
+    affiliate_url: https://a.r10.to/h834cg
