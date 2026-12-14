@@ -439,7 +439,7 @@ products:
     affiliate_url: https://a.r10.to/h5irnQ
 
   # --- ふるさと納税でお米（容量が選べるので単価は出さない） ---
-  - name: 佐賀県上峰町 さがびより（容量・発送月が選べる・年内配送）
+  - name: 佐賀県上峰町 さがびより（容量・発送月が選べる）
     category: ふるさと納税でお米
     price: 4600
     price_from: true
