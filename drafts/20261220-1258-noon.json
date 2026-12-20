@@ -10,6 +10,9 @@
   "topic": "お米は何kg単位で、どこで買っているか",
   "topic_tag": "楽天",
   "auto": true,
-  "status": "pending",
-  "variant": "text"
+  "status": "published",
+  "variant": "text",
+  "media_id": "18141861022659785",
+  "reply_ids": [],
+  "published_at": "2026-12-20T12:59:44.276003+09:00"
 }
