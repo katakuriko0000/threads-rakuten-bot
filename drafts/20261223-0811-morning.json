@@ -10,6 +10,9 @@
   "topic": null,
   "topic_tag": "楽天",
   "auto": true,
-  "status": "pending",
-  "variant": "text"
+  "status": "published",
+  "variant": "text",
+  "media_id": "18122351561106054",
+  "reply_ids": [],
+  "published_at": "2026-12-23T08:12:03.129544+09:00"
 }
