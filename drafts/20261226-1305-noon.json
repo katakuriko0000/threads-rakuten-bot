@@ -10,6 +10,9 @@
   "topic": "楽天スーパーセールで、今回いちばん最初に買うもの",
   "topic_tag": "楽天",
   "auto": true,
-  "status": "pending",
-  "variant": "text"
+  "status": "published",
+  "variant": "text",
+  "media_id": "18191264074438922",
+  "reply_ids": [],
+  "published_at": "2026-12-26T13:06:06.596610+09:00"
 }
